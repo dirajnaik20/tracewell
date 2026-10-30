@@ -20,4 +20,26 @@ class DatabaseDiscoveryTest {
         assertNull(DatabaseDiscovery.pick(emptyList()) { 0 })
         assertNull(DatabaseDiscovery.pick(listOf("x.db-journal", "x.db-wal")) { 1 })
     }
+
+    @Test
+    fun skipsDatabasesThatLibrariesCreate() {
+        val names = listOf("dcb", "androidx.work.workdb", "chucker.db", "google_app_measurement.db", "com.google.android.datatransport.events")
+        val sizes = mapOf(
+            "dcb" to 20_000L, "androidx.work.workdb" to 900_000L, "chucker.db" to 5_000_000L,
+            "google_app_measurement.db" to 300_000L, "com.google.android.datatransport.events" to 80_000L,
+        )
+        assertEquals("dcb", DatabaseDiscovery.pick(names) { sizes.getValue(it) })
+    }
+
+    @Test
+    fun fallsBackToALibraryDatabaseWhenItIsTheOnlyOne() {
+        assertEquals("chucker.db", DatabaseDiscovery.pick(listOf("chucker.db")) { 1 })
+    }
+
+    @Test
+    fun anAppDatabaseWithAnOrdinaryNameIsNotMistakenForALibrary() {
+        assertEquals(false, DatabaseDiscovery.isLibraryDatabase("orders.db"))
+        assertEquals(false, DatabaseDiscovery.isLibraryDatabase("dcb"))
+        assertEquals(true, DatabaseDiscovery.isLibraryDatabase("androidx.work.workdb"))
+    }
 }

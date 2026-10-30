@@ -51,7 +51,8 @@ What the other app needs to match:
 - **Android Gradle Plugin 8.10 or newer.** Tested with AGP 8.10.1 on Gradle 8.11.1.
 - **Kotlin 2.0 or newer** if the app calls `Tracewell` from Kotlin: the public classes are written with Kotlin 2.0 metadata. The rest of the SDK is built with Kotlin 2.2 but is only read at run time.
 - **Compose is upgraded to 1.8.x** in debug builds if the app uses an older version, because Gradle picks the highest.
-- **If the app removes AndroidX Startup** from its manifest (`InitializationProvider` with `tools:node="remove"`), Tracewell cannot start itself. Add a small debug-only `ContentProvider` in `src/debug` that calls `Tracewell.install(context, "yourdb")`.
+- Tracewell starts from its own `ContentProvider`, not AndroidX Startup, so apps that remove Startup's provider from their manifest still work with no extra code.
+- With several databases, Tracewell shows the largest one that is not made by a well-known library (WorkManager, Firebase, Chucker and similar). Call `Tracewell.install(context, databaseName = "yourdb")` to pick a specific one.
 - Tracewell reads the database read-only, so a database encrypted with SQLCipher in that build cannot be opened.
 
 The versions behind these requirements are in [gradle/libs.versions.toml](./gradle/libs.versions.toml). To see why a library

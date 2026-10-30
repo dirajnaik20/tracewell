@@ -25,13 +25,30 @@ internal fun createHost(context: Context): TracewellHost {
     return TracewellHost(inspector, LogcatSource(), AndroidCrashStore(app))
 }
 
-/** Picks the app's main database when the host did not name one. */
+/** Picks the app's own database when the host did not name one. */
 internal object DatabaseDiscovery {
     private val sidecarSuffixes = listOf("-journal", "-wal", "-shm", "-uid")
 
-    /** The largest real database file; SQLite's journal, WAL and shared-memory files are skipped. */
-    fun pick(names: List<String>, sizeOf: (String) -> Long): String? =
-        names.filter { name -> sidecarSuffixes.none { name.endsWith(it) } }.maxByOrNull(sizeOf)
+    /** Databases that libraries create inside the app's folder: WorkManager, Firebase, Chucker and the like. */
+    private val libraryPrefixes = listOf(
+        "androidx.", "com.google.", "google_", "firebase", "crashlytics", "chucker", "leakcanary", "sentry",
+        "modulein", "com.facebook", "com.microsoft", "com.segment", "com.mixpanel", "com.amplitude",
+    )
+
+    fun isLibraryDatabase(name: String): Boolean {
+        val lower = name.lowercase()
+        return libraryPrefixes.any { lower.startsWith(it) }
+    }
+
+    /**
+     * The largest database file that is not a SQLite sidecar and not one a known library made. If every database
+     * looks like a library's, falls back to the largest of those so there is still something to show.
+     */
+    fun pick(names: List<String>, sizeOf: (String) -> Long): String? {
+        val real = names.filter { name -> sidecarSuffixes.none { name.endsWith(it) } }
+        val own = real.filterNot(::isLibraryDatabase)
+        return (own.ifEmpty { real }).maxByOrNull(sizeOf)
+    }
 }
 
 /** Stands in when the app has no database yet, so the Data tab explains instead of crashing. */

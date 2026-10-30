@@ -44,7 +44,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.sqlite.framework)
-    implementation(libs.androidx.startup.runtime)
 
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlin.testJunit)

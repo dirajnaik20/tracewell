@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application>
         <!-- Own task, so Tracewell shows as a separate card in Recents and never touches the host's back stack. -->
@@ -11,16 +10,15 @@
             android:taskAffinity="${applicationId}.tracewell"
             android:theme="@style/Theme.Tracewell" />
 
-        <!-- Starts Tracewell without any code in the host app. -->
+        <!--
+            Starts Tracewell without any code in the host app. This is Tracewell's own provider, not AndroidX
+            Startup's, because many apps remove `androidx.startup.InitializationProvider` from their manifest
+            (to control WorkManager, for example) and that would silently switch Tracewell off.
+        -->
         <provider
-            android:name="androidx.startup.InitializationProvider"
-            android:authorities="${applicationId}.androidx-startup"
-            android:exported="false"
-            tools:node="merge">
-            <meta-data
-                android:name="io.github.dirajnaik20.tracewell.android.TracewellInitializer"
-                android:value="androidx.startup" />
-        </provider>
+            android:name="io.github.dirajnaik20.tracewell.android.TracewellStartupProvider"
+            android:authorities="${applicationId}.tracewell-startup"
+            android:exported="false" />
     </application>
 
 </manifest>
