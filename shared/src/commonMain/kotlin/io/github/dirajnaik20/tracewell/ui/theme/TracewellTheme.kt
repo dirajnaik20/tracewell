@@ -12,6 +12,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -105,6 +106,7 @@ class TracewellType(
     val navTitle: TextStyle,
     val title: TextStyle,
     val body: TextStyle,
+    val bodyMedium: TextStyle,
     val bodyStrong: TextStyle,
     val caption: TextStyle,
     val captionStrong: TextStyle,
@@ -112,6 +114,7 @@ class TracewellType(
     val tabLabel: TextStyle,
     val mono: TextStyle,
     val monoStrong: TextStyle,
+    val monoItalic: TextStyle,
 )
 
 /** Platform font for UI; monospace only for data, SQL and logs. All sizes are sp so they follow system text size. */
@@ -119,6 +122,7 @@ private val Type = TracewellType(
     navTitle = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.025).em),
     title = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
     body = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal),
+    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
     bodyStrong = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
     caption = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
     captionStrong = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.025.em),
@@ -126,6 +130,7 @@ private val Type = TracewellType(
     tabLabel = TextStyle(fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold),
     mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium),
     monoStrong = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold),
+    monoItalic = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium, fontStyle = FontStyle.Italic),
 )
 
 object TracewellSpacing {

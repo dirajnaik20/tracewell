@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import io.github.dirajnaik20.tracewell.ui.components.TwText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -23,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.dirajnaik20.tracewell.engine.DatabaseInspector
@@ -55,9 +54,9 @@ fun TableDetailScreen(inspector: DatabaseInspector, table: String, modifier: Mod
     ) {
         when (val current = state) {
             PageUiState.Loading ->
-                Text("Reading rows…", style = Tracewell.type.body, color = Tracewell.colors.contentSecondary)
+                TwText("Reading rows…", style = Tracewell.type.body, color = Tracewell.colors.contentSecondary)
             is PageUiState.Failed ->
-                Text(current.message, style = Tracewell.type.mono, color = Tracewell.colors.error)
+                TwText(current.message, style = Tracewell.type.mono, color = Tracewell.colors.error)
             is PageUiState.Loaded -> {
                 RowGrid(current.page)
                 Pager(
@@ -75,13 +74,13 @@ private fun RowGrid(page: RowPage) {
     val colors = Tracewell.colors
     GroupedCard {
         if (page.rows.isEmpty()) {
-            Text("This table has no rows.", Modifier.padding(16.dp), style = Tracewell.type.body, color = colors.contentSecondary)
+            TwText("This table has no rows.", Modifier.padding(16.dp), style = Tracewell.type.body, color = colors.contentSecondary)
             return@GroupedCard
         }
         Column(Modifier.horizontalScroll(rememberScrollState())) {
             Row(Modifier.background(colors.tile)) {
                 page.columns.forEach {
-                    Text(
+                    TwText(
                         it, Modifier.width(CellWidth).padding(horizontal = 12.dp, vertical = 10.dp),
                         style = Tracewell.type.monoStrong, color = colors.content, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
@@ -90,9 +89,9 @@ private fun RowGrid(page: RowPage) {
             page.rows.forEachIndexed { index, row ->
                 Row(Modifier.background(if (index % 2 == 0) colors.surface else colors.background)) {
                     row.forEach { cell ->
-                        Text(
+                        TwText(
                             cell ?: "NULL", Modifier.width(CellWidth).padding(horizontal = 12.dp, vertical = 10.dp),
-                            style = Tracewell.type.mono.let { if (cell == null) it.copy(fontStyle = FontStyle.Italic) else it },
+                            style = if (cell == null) Tracewell.type.monoItalic else Tracewell.type.mono,
                             color = if (cell == null) colors.contentSecondary else colors.content,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
@@ -109,7 +108,7 @@ private fun Pager(page: RowPage, onPrevious: () -> Unit, onNext: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         PagerButton("Previous", enabled = page.hasPrevious, onClick = onPrevious)
         if (page.total > 0) {
-            Text(
+            TwText(
                 "${formatCount(page.offset + 1)}–${formatCount(page.end)} of ${formatCount(page.total)}",
                 style = Tracewell.type.mono, color = colors.contentSecondary,
             )
@@ -128,6 +127,6 @@ private fun PagerButton(label: String, enabled: Boolean, onClick: () -> Unit) {
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = Tracewell.type.bodyStrong, color = if (enabled) colors.accent else colors.contentSecondary)
+        TwText(label, style = Tracewell.type.bodyStrong, color = if (enabled) colors.accent else colors.contentSecondary)
     }
 }

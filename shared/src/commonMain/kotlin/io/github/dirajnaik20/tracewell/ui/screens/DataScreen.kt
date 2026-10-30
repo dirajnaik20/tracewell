@@ -14,7 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import io.github.dirajnaik20.tracewell.ui.components.TwText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,7 +70,7 @@ fun DataScreen(
         }
         when (state) {
             DataUiState.Loading ->
-                Text("Reading database…", style = Tracewell.type.body, color = Tracewell.colors.contentSecondary)
+                TwText("Reading database…", style = Tracewell.type.body, color = Tracewell.colors.contentSecondary)
             is DataUiState.Failed -> FailureCard(state.message, onRefresh)
             is DataUiState.Loaded -> {
                 DatabaseCard(state.info)
@@ -83,7 +83,7 @@ fun DataScreen(
                     Box(
                         Modifier.heightIn(min = TracewellSpacing.minTouchTarget).pressable(onClickLabel = "Refresh tables", onClick = onRefresh),
                         contentAlignment = Alignment.CenterEnd,
-                    ) { Text("Refresh", style = Tracewell.type.captionStrong, color = Tracewell.colors.accent) }
+                    ) { TwText("Refresh", style = Tracewell.type.captionStrong, color = Tracewell.colors.accent) }
                 }
                 state.info.tables.forEach { table ->
                     val lastChange = changes.firstOrNull { it.table == table.name }?.timeMillis
@@ -100,12 +100,12 @@ private fun FailureCard(message: String, onRetry: () -> Unit) {
     val colors = Tracewell.colors
     GroupedCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Couldn't read the database", style = Tracewell.type.title, color = colors.error)
-            Text(message, style = Tracewell.type.mono, color = colors.contentSecondary)
+            TwText("Couldn't read the database", style = Tracewell.type.title, color = colors.error)
+            TwText(message, style = Tracewell.type.mono, color = colors.contentSecondary)
             Box(
                 Modifier.heightIn(min = TracewellSpacing.minTouchTarget).pressable(onClickLabel = "Try again", onClick = onRetry),
                 contentAlignment = Alignment.CenterStart,
-            ) { Text("Try again", style = Tracewell.type.bodyStrong, color = colors.accent) }
+            ) { TwText("Try again", style = Tracewell.type.bodyStrong, color = colors.accent) }
         }
     }
 }
@@ -128,7 +128,7 @@ private fun ViewModeToggle(selected: DataViewMode, onSelect: (DataViewMode) -> U
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TwIcon(if (option == DataViewMode.Cards) TwGlyph.Bundles else TwGlyph.Table, colors.content, size = 14.dp)
-                Text(option.label, style = Tracewell.type.captionStrong, color = colors.content)
+                TwText(option.label, style = Tracewell.type.captionStrong, color = colors.content)
             }
         }
     }
@@ -143,10 +143,10 @@ private fun DatabaseCard(info: DatabaseInfo) {
                 IconTile(TwGlyph.Data, tileColor = colors.accentContainer, tint = colors.accent, tileSize = 44.dp)
                 Column(Modifier.weight(1f)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(info.name, style = Tracewell.type.title, color = colors.content)
+                        TwText(info.name, style = Tracewell.type.title, color = colors.content)
                         Tag("SQLite ${info.sqliteVersion}", background = colors.tile)
                     }
-                    Text(info.path, style = Tracewell.type.mono, color = colors.contentSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    TwText(info.path, style = Tracewell.type.mono, color = colors.contentSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Box(
                     Modifier.size(TracewellSpacing.minTouchTarget).pressable(onClickLabel = "More database actions") {},
@@ -173,7 +173,7 @@ private fun DatabaseCard(info: DatabaseInfo) {
 private fun Stat(label: String, value: String, accent: Boolean = false) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         SectionLabel(label)
-        Text(value, style = Tracewell.type.title, color = if (accent) Tracewell.colors.accent else Tracewell.colors.content)
+        TwText(value, style = Tracewell.type.title, color = if (accent) Tracewell.colors.accent else Tracewell.colors.content)
     }
 }
 
@@ -191,11 +191,11 @@ private fun TableCard(table: TableInfo, mode: DataViewMode, sinceChange: Long?, 
                 IconTile(if (table.isView) TwGlyph.Query else TwGlyph.Table, tileColor = colors.accentContainer, tint = colors.accent)
                 Column(Modifier.weight(1f)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(table.name, style = Tracewell.type.title, color = colors.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        TwText(table.name, style = Tracewell.type.title, color = colors.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val rows = if (table.rowCount == 1L) "row" else "rows"
                         Tag("${formatCount(table.rowCount)} $rows", background = colors.accentContainer, foreground = colors.accent)
                     }
-                    Text(if (table.isView) "View" else "Table", style = Tracewell.type.mono, color = colors.contentSecondary)
+                    TwText(if (table.isView) "View" else "Table", style = Tracewell.type.mono, color = colors.contentSecondary)
                 }
                 TwIcon(TwGlyph.Chevron, colors.contentSecondary, size = 14.dp)
             }
@@ -204,17 +204,17 @@ private fun TableCard(table: TableInfo, mode: DataViewMode, sinceChange: Long?, 
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(
+                    TwText(
                         if (primaryKey.isEmpty()) "No primary key" else "Primary key: $primaryKey",
                         Modifier.weight(1f), style = Tracewell.type.caption, color = colors.contentSecondary,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    Text("${table.columns.size} COLUMNS", Modifier.padding(start = 8.dp), style = Tracewell.type.sectionLabel, color = colors.contentSecondary)
+                    TwText("${table.columns.size} COLUMNS", Modifier.padding(start = 8.dp), style = Tracewell.type.sectionLabel, color = colors.contentSecondary)
                 }
                 if (sinceChange != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (sinceChange < 10_000) LiveDot(colors.accent, 4.dp)
-                        Text("Changed ${formatAgo(sinceChange)}", style = Tracewell.type.caption, color = colors.contentSecondary)
+                        TwText("Changed ${formatAgo(sinceChange)}", style = Tracewell.type.caption, color = colors.contentSecondary)
                     }
                 }
                 if (mode == DataViewMode.Cards) {
@@ -226,8 +226,8 @@ private fun TableCard(table: TableInfo, mode: DataViewMode, sinceChange: Long?, 
                 } else {
                     table.columns.forEach { column ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(column.name, style = Tracewell.type.mono, color = colors.content)
-                            Text(column.type.ifEmpty { "ANY" }, style = Tracewell.type.mono, color = colors.contentSecondary)
+                            TwText(column.name, style = Tracewell.type.mono, color = colors.content)
+                            TwText(column.type.ifEmpty { "ANY" }, style = Tracewell.type.mono, color = colors.contentSecondary)
                         }
                     }
                 }
@@ -243,7 +243,7 @@ private fun UtilitiesCard() {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 SectionLabel("Utilities & testing")
-                Text("Debugger v2.4", style = Tracewell.type.captionStrong, color = colors.accent)
+                TwText("Debugger v2.4", style = Tracewell.type.captionStrong, color = colors.accent)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 UtilityTile("Mock Data", "Inject 50 fixtures", TwGlyph.Sparkle, primary = true, modifier = Modifier.weight(1f))
@@ -257,8 +257,8 @@ private fun UtilitiesCard() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TwIcon(TwGlyph.Terminal, colors.contentSecondary, size = 18.dp)
-                Text("Open Query Scratchpad", Modifier.weight(1f), style = Tracewell.type.bodyStrong, color = colors.content)
-                Text("⌘K", style = Tracewell.type.mono, color = colors.contentSecondary)
+                TwText("Open Query Scratchpad", Modifier.weight(1f), style = Tracewell.type.bodyStrong, color = colors.content)
+                TwText("⌘K", style = Tracewell.type.mono, color = colors.contentSecondary)
             }
         }
     }
@@ -276,8 +276,8 @@ private fun UtilityTile(title: String, subtitle: String, glyph: TwGlyph, primary
     ) {
         TwIcon(glyph, foreground, size = 18.dp)
         Column {
-            Text(title, style = Tracewell.type.bodyStrong, color = foreground)
-            Text(subtitle, style = Tracewell.type.caption, color = foreground)
+            TwText(title, style = Tracewell.type.bodyStrong, color = foreground)
+            TwText(subtitle, style = Tracewell.type.caption, color = foreground)
         }
     }
 }

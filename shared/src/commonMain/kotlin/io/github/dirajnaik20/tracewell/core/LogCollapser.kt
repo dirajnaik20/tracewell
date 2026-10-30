@@ -36,4 +36,6 @@ class LogRingBuffer(private val capacity: Int = 5_000) {
     }
 
     fun snapshot(): List<LogEvent> = items.toList()
+
+    fun clear() = items.clear()
 }

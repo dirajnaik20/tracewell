@@ -3,6 +3,7 @@ package io.github.dirajnaik20.tracewell
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
 
 /**
  * A small database standing in for the host app's own, so there is something real to inspect.
@@ -46,6 +47,7 @@ class SampleDatabase(context: Context) : SQLiteOpenHelper(context, NAME, null, 1
      * adding a log row, changing a role, adding a user, touching a preference and pruning old logs.
      */
     fun simulateHostActivity(step: Int) {
+        if (simulateLogs) logActivity(step)
         val db = writableDatabase
         val roles = listOf("DEVELOPER", "SUPPORT", "SUPER_ADMIN", "VIEWER")
         when (step % 5) {
@@ -60,6 +62,22 @@ class SampleDatabase(context: Context) : SQLiteOpenHelper(context, NAME, null, 1
             )
             3 -> db.execSQL("UPDATE cached_preferences SET raw_value = ? WHERE pref_key = 'last_sync'", arrayOf<Any?>("sync #$step"))
             else -> db.execSQL("DELETE FROM audit_logs WHERE event_id IN (SELECT event_id FROM audit_logs ORDER BY event_id LIMIT 1)")
+        }
+    }
+
+    /** Whether [simulateHostActivity] also writes log lines, as a real app would around its work. */
+    var simulateLogs = false
+
+    private fun logActivity(step: Int) {
+        when (step % 5) {
+            0 -> Log.d("AuditRepo", "Recorded audit event #$step")
+            1 -> Log.i("UserRepo", "Role updated for usr_%04d".format(step % 120))
+            2 -> Log.i("UserRepo", "Created user usr_new$step")
+            3 -> {
+                // Same line twice in a row, to show repeats collapsing into one row.
+                repeat(2) { Log.w("SyncWorker", "Retrying request: server busy") }
+            }
+            else -> if (step % 25 == 4) Log.e("SyncWorker", "Sync failed: timeout after 30000ms") else Log.d("AuditRepo", "Pruned oldest audit row")
         }
     }
 

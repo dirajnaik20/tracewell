@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,7 +58,7 @@ fun TracewellTabBar(selected: TracewellTab, onSelect: (TracewellTab) -> Unit) {
                     verticalArrangement = Arrangement.Center,
                 ) {
                     TwIcon(tab.glyph, tint, size = 20.dp)
-                    Text(tab.label, Modifier.padding(top = 2.dp), style = Tracewell.type.tabLabel, color = tint)
+                    TwText(tab.label, Modifier.padding(top = 2.dp), style = Tracewell.type.tabLabel, color = tint)
                 }
             }
         }
@@ -84,7 +83,7 @@ fun TracewellTopBar(title: String, onBack: (() -> Unit)? = null) {
                     TwIcon(TwGlyph.Chevron, colors.accent, Modifier.graphicsLayer(rotationZ = 180f), size = 18.dp, description = "Back")
                 }
             }
-            Text(title, style = Tracewell.type.navTitle, color = colors.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TwText(title, style = Tracewell.type.navTitle, color = colors.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box(
             Modifier

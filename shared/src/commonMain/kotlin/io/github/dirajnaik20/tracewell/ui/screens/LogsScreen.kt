@@ -5,15 +5,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import io.github.dirajnaik20.tracewell.ui.components.TwText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,13 +30,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.dirajnaik20.tracewell.core.CrashRecord
 import io.github.dirajnaik20.tracewell.core.CrashSummarizer
+import io.github.dirajnaik20.tracewell.core.LogCollapser
+import io.github.dirajnaik20.tracewell.core.LogEvent
 import io.github.dirajnaik20.tracewell.core.LogFilter
+import io.github.dirajnaik20.tracewell.core.LogGroup
 import io.github.dirajnaik20.tracewell.core.LogLevel
 import io.github.dirajnaik20.tracewell.core.PromptBuilder
-import io.github.dirajnaik20.tracewell.sample.LogRowSample
-import io.github.dirajnaik20.tracewell.sample.SampleData
+import io.github.dirajnaik20.tracewell.engine.formatAgo
+import io.github.dirajnaik20.tracewell.engine.formatCount
+import io.github.dirajnaik20.tracewell.ui.components.CardRow
 import io.github.dirajnaik20.tracewell.ui.components.GroupedCard
 import io.github.dirajnaik20.tracewell.ui.components.InsetDivider
 import io.github.dirajnaik20.tracewell.ui.components.LiveDot
@@ -45,44 +53,89 @@ import io.github.dirajnaik20.tracewell.ui.components.pressable
 import io.github.dirajnaik20.tracewell.ui.theme.Tracewell
 import io.github.dirajnaik20.tracewell.ui.theme.TracewellSpacing
 
+/** The list is drawn eagerly, so only the newest rows are shown; the buffer keeps the rest. */
+private const val MAX_ROWS = 200
+private const val BUFFER_CAPACITY = 5_000
+
 @Composable
-fun LogsScreen(modifier: Modifier = Modifier) {
+fun LogsScreen(
+    lines: List<LogEvent>,
+    crash: CrashRecord?,
+    captureError: String?,
+    streaming: Boolean,
+    onClear: () -> Unit,
+    onDismissCrash: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = Tracewell.colors
+    val now = rememberNowMillis()
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(LogFilter.ErrorsAndWarnings) }
-    val rows = SampleData.logs.filter { filter.accepts(it.event.level) }
-        .filter { query.isBlank() || it.event.tag.contains(query, true) || it.event.message.contains(query, true) }
+    val rows = remember(lines, filter, query) {
+        val matching = lines.filter { filter.accepts(it.level) }
+            .filter { query.isBlank() || it.tag.contains(query, true) || it.message.contains(query, true) }
+        LogCollapser.collapse(matching).asReversed().take(MAX_ROWS)
+    }
+    val rowKeys = remember(rows) {
+        uniqueKeys(rows.map { "${it.first.timeMillis}|${it.first.thread}|${it.first.tag}|${it.first.message.hashCode()}" })
+    }
 
-    Column(
-        modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-            .padding(horizontal = TracewellSpacing.screenEdge, vertical = 12.dp),
+    LazyColumn(
+        modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = TracewellSpacing.screenEdge, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SearchField(query) { query = it }
-        FilterControl(filter) { filter = it }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LiveDot(colors.accent, 4.dp)
-                Text("LIVE TAIL STREAM", style = Tracewell.type.sectionLabel, color = colors.accent)
-            }
-            Text("Buffer: 4,096 ops", style = Tracewell.type.mono, color = colors.contentSecondary)
-        }
-        CrashCard()
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Structured Stream", style = Tracewell.type.title, color = colors.content)
-                Tag("3 NEW", background = colors.accentContainer, foreground = colors.accent)
-            }
-            Text("Auto-scroll", style = Tracewell.type.captionStrong, color = colors.accent)
-        }
-        GroupedCard {
-            Column {
-                rows.forEachIndexed { index, row ->
-                    if (index > 0) InsetDivider(startInset = 12.dp)
-                    LogRow(row)
+        item { SearchField(query) { query = it } }
+        item { FilterControl(filter) { filter = it } }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (streaming) {
+                        LiveDot(colors.accent, 4.dp)
+                        TwText("LIVE TAIL STREAM", style = Tracewell.type.sectionLabel, color = colors.accent)
+                    } else {
+                        TwText("PAUSED", style = Tracewell.type.sectionLabel, color = colors.contentSecondary)
+                    }
                 }
-                if (rows.isEmpty()) {
-                    Text("No log lines match.", Modifier.padding(16.dp), style = Tracewell.type.body, color = colors.contentSecondary)
+                TwText(
+                    "Buffer: ${formatCount(lines.size.toLong())} / ${formatCount(BUFFER_CAPACITY.toLong())} lines",
+                    style = Tracewell.type.mono, color = colors.contentSecondary,
+                )
+            }
+        }
+        captureError?.let { message ->
+            item { TwText("Log capture stopped: $message", style = Tracewell.type.mono, color = colors.error) }
+        }
+        if (crash != null) item { CrashCard(crash, lines, now.value, onDismissCrash) }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TwText("Structured Stream", style = Tracewell.type.title, color = colors.content)
+                    Tag(formatCount(rows.size.toLong()), background = colors.accentContainer, foreground = colors.accent)
+                }
+                Box(
+                    Modifier.heightIn(min = TracewellSpacing.minTouchTarget).pressable(onClickLabel = "Clear log lines", onClick = onClear),
+                    contentAlignment = Alignment.CenterEnd,
+                ) { TwText("Clear", style = Tracewell.type.captionStrong, color = colors.accent) }
+            }
+        }
+        if (rows.isEmpty()) {
+            item {
+                GroupedCard {
+                    TwText(
+                        if (lines.isEmpty()) "No log lines yet." else "No log lines match.",
+                        Modifier.padding(16.dp), style = Tracewell.type.body, color = colors.contentSecondary,
+                    )
+                }
+            }
+        } else {
+            // Rows sit directly against each other, so the 16dp gap above is pulled back out.
+            items(rows.size, key = { rowKeys[it] }, contentType = { "log-row" }) { index ->
+                CardRow(index, rows.size, Modifier.offset(y = if (index == 0) 0.dp else (-16).dp)) {
+                    Column {
+                        if (index > 0) InsetDivider(startInset = 12.dp)
+                        LogRow(rows[index], now.value)
+                    }
                 }
             }
         }
@@ -100,7 +153,7 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
     ) {
         TwIcon(TwGlyph.Search, colors.contentSecondary, size = 16.dp)
         Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) Text("Filter logs or tags...", style = Tracewell.type.body, color = colors.contentSecondary)
+            if (query.isEmpty()) TwText("Filter logs or tags...", style = Tracewell.type.body, color = colors.contentSecondary)
             BasicTextField(
                 value = query, onValueChange = onChange, singleLine = true,
                 textStyle = Tracewell.type.body.copy(color = colors.content),
@@ -126,17 +179,16 @@ private fun FilterControl(selected: LogFilter, onSelect: (LogFilter) -> Unit) {
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(option.label, style = Tracewell.type.captionStrong, color = colors.content)
+                TwText(option.label, style = Tracewell.type.captionStrong, color = colors.content)
             }
         }
     }
 }
 
 @Composable
-private fun CrashCard() {
+private fun CrashCard(crash: CrashRecord, lines: List<LogEvent>, now: Long, onDismiss: () -> Unit) {
     val colors = Tracewell.colors
-    val crash = SampleData.crash
-    val summary = remember { CrashSummarizer.summarize(crash) }
+    val summary = remember(crash) { CrashSummarizer.summarize(crash) }
     val clipboard = LocalClipboardManager.current
     var traceOpen by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
@@ -150,28 +202,34 @@ private fun CrashCard() {
             ) {
                 TwIcon(TwGlyph.Alert, colors.error, size = 32.dp)
                 Column(Modifier.weight(1f)) {
-                    Text("Error · ${summary.headline}", style = Tracewell.type.title, color = colors.error)
-                    Text(crash.location, style = Tracewell.type.mono, color = colors.contentSecondary)
+                    TwText("Error · ${summary.headline}", style = Tracewell.type.title, color = colors.error)
+                    TwText(crash.location, style = Tracewell.type.mono, color = colors.contentSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                Tag("12s ago", background = colors.errorContainer, foreground = colors.error)
+                Tag(formatAgo(now - crash.timeMillis), background = colors.errorContainer, foreground = colors.error)
             }
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TwIcon(TwGlyph.Bulb, colors.accent, size = 16.dp)
-                    Text("Plain-English Diagnostic", style = Tracewell.type.bodyStrong, color = colors.content)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TwIcon(TwGlyph.Bulb, colors.accent, size = 16.dp)
+                        TwText("Plain-English Diagnostic", style = Tracewell.type.bodyStrong, color = colors.content)
+                    }
+                    Box(
+                        Modifier.heightIn(min = TracewellSpacing.minTouchTarget).pressable(onClickLabel = "Dismiss crash", onClick = onDismiss),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) { TwText("Dismiss", style = Tracewell.type.captionStrong, color = colors.accent) }
                 }
-                Text(summary.whatHappened, style = Tracewell.type.body, color = colors.content)
+                TwText(summary.whatHappened, style = Tracewell.type.body, color = colors.content)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     ActionButton(
                         if (copied) "Copied" else "Copy for AI", TwGlyph.Copy, primary = true, modifier = Modifier.weight(1f),
                     ) {
-                        clipboard.setText(AnnotatedString(PromptBuilder.build(crash, summary, SampleData.logs.map { it.event })))
+                        clipboard.setText(AnnotatedString(PromptBuilder.build(crash, summary, lines)))
                         copied = true
                     }
                     ActionButton("Explain", TwGlyph.Sparkle, primary = false, modifier = Modifier.weight(1f)) {}
                 }
-                Text(
-                    "Prompts formatted with active schema & context snapshot",
+                TwText(
+                    "Prompts formatted with the last ${PromptBuilder.CONTEXT_LINES} log lines",
                     Modifier.fillMaxWidth(), style = Tracewell.type.caption, color = colors.contentSecondary,
                 )
             }
@@ -183,12 +241,12 @@ private fun CrashCard() {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Full Stack Trace (${crash.stackTrace.size} lines)", style = Tracewell.type.bodyStrong, color = colors.content)
+                TwText("Full Stack Trace (${crash.stackTrace.size} lines)", style = Tracewell.type.bodyStrong, color = colors.content)
                 TwIcon(TwGlyph.ChevronDown, colors.contentSecondary, size = 16.dp)
             }
             AnimatedVisibility(traceOpen) {
                 Column(Modifier.fillMaxWidth().background(colors.tile).padding(16.dp)) {
-                    crash.stackTrace.forEach { Text(it, style = Tracewell.type.mono, color = colors.content) }
+                    crash.stackTrace.forEach { TwText(it, style = Tracewell.type.mono, color = colors.content) }
                 }
             }
         }
@@ -207,15 +265,15 @@ private fun ActionButton(label: String, glyph: TwGlyph, primary: Boolean, modifi
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TwIcon(glyph, foreground, size = 16.dp)
-        Text(label, style = Tracewell.type.bodyStrong, color = foreground)
+        TwText(label, style = Tracewell.type.bodyStrong, color = foreground)
     }
 }
 
 @Composable
-private fun LogRow(row: LogRowSample) {
+private fun LogRow(group: LogGroup, now: Long) {
     val colors = Tracewell.colors
-    val level = row.event.level
-    val (glyph, tone) = when (level) {
+    val event = group.first
+    val (glyph, tone) = when (event.level) {
         LogLevel.Warning -> TwGlyph.Warning to colors.warning
         LogLevel.Error, LogLevel.Fatal -> TwGlyph.Alert to colors.error
         else -> TwGlyph.Info to colors.info
@@ -224,11 +282,11 @@ private fun LogRow(row: LogRowSample) {
         TwIcon(glyph, tone, size = 22.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${level.word} [${row.event.tag}]", style = Tracewell.type.monoStrong, color = tone)
-                if (row.repeats > 1) Tag("×${row.repeats}", style = Tracewell.type.mono)
+                TwText("${event.level.word} [${event.tag}]", style = Tracewell.type.monoStrong, color = tone, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (group.count > 1) Tag("×${group.count}", style = Tracewell.type.mono)
             }
-            Text(row.event.message, style = Tracewell.type.mono, color = colors.content)
+            TwText(event.message, style = Tracewell.type.mono, color = colors.content, maxLines = 6, overflow = TextOverflow.Ellipsis)
         }
-        Text(row.ago, style = Tracewell.type.caption, color = colors.contentSecondary)
+        TwText(formatAgo(now - group.lastTimeMillis), style = Tracewell.type.caption, color = colors.contentSecondary)
     }
 }

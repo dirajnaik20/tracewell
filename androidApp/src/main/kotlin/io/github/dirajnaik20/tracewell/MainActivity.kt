@@ -10,7 +10,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.sqlite.driver.AndroidSQLiteDriver
+import io.github.dirajnaik20.tracewell.capture.AndroidCrashStore
+import io.github.dirajnaik20.tracewell.capture.LogcatSource
 import io.github.dirajnaik20.tracewell.engine.SqliteInspector
+import io.github.dirajnaik20.tracewell.engine.TracewellHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -45,16 +48,28 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        val crashes = AndroidCrashStore(this).also { it.install() }
+        helper.simulateLogs = true
+        if (intent.getBooleanExtra(EXTRA_CRASH, false)) {
+            // Test hook: `adb shell am start ... --ez crash true` takes the app down after a moment.
+            window.decorView.postDelayed({ renderAvatar(null) }, 2_500)
+        }
+
         setContent {
-            App(inspector)
+            App(TracewellHost(inspector, LogcatSource(), crashes))
         }
     }
+
+    private fun renderAvatar(profile: String?): Int =
+        profile?.length ?: throw NullPointerException("Attempt to invoke virtual method on a null object reference")
 
     override fun onDestroy() {
         helper.close()
         super.onDestroy()
     }
 }
+
+private const val EXTRA_CRASH = "crash"
 
 @Preview
 @Composable
