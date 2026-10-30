@@ -31,5 +31,3 @@ fun formatAgo(elapsedMillis: Long): String {
         else -> "${seconds / 86_400}d ago"
     }
 }
-
-fun currentTimeMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()

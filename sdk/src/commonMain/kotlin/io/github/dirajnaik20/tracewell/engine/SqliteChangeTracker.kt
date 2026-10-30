@@ -1,7 +1,6 @@
 package io.github.dirajnaik20.tracewell.engine
 
 import androidx.sqlite.SQLiteConnection
-import kotlin.time.Clock
 
 /**
  * Reads `PRAGMA data_version` on one long-lived read connection. That number only moves when a
@@ -11,7 +10,7 @@ import kotlin.time.Clock
  */
 internal class SqliteChangeTracker(
     private val db: SQLiteConnection,
-    private val clock: () -> Long = { Clock.System.now().toEpochMilliseconds() },
+    private val clock: () -> Long = { currentTimeMillis() },
     private val smallTableRows: Int = 1000,
 ) : ChangeTracker {
     private var version: Long? = null

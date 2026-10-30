@@ -18,7 +18,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -43,7 +42,6 @@ import io.github.dirajnaik20.tracewell.ui.theme.TracewellTheme
  * and get sample data.
  */
 @Composable
-@Preview
 fun App(host: TracewellHost = SampleHost()) {
     val inspector = host.inspector
     TracewellTheme {

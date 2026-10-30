@@ -23,6 +23,40 @@ releaseImplementation(project(":tracewell-android-noop"))
 No code is needed: Tracewell finds the app's database and adds a launcher shortcut. `Tracewell.open(context)` opens it
 from code, and `Tracewell.install(context, databaseName = "app.db")` picks a specific database.
 
+### Using it in another app on this machine
+
+Publish to your local Maven folder (`~/.m2`) once, and again after any change to Tracewell:
+
+```
+./gradlew publishToMavenLocal
+```
+
+Then, in the other app, allow local Maven in `settings.gradle` (inside `dependencyResolutionManagement { repositories { ... } }`):
+
+```
+mavenLocal()
+```
+
+and add the two lines to `app/build.gradle`:
+
+```
+debugImplementation("dev.tracewell:tracewell-android:0.1.0")
+releaseImplementation("dev.tracewell:tracewell-android-noop:0.1.0")   // optional: only needed if code calls Tracewell
+```
+
+The group name `dev.tracewell` and the version are placeholders; both live in [gradle.properties](./gradle.properties).
+
+What the other app needs to match:
+- **compileSdk 35 or newer, and minSdk 24 or newer.** The SDK is pinned to Compose Multiplatform 1.8.2 (Compose 1.8), AndroidX activity 1.10, core 1.16 and lifecycle 2.9, which all fit `compileSdk 35`. The no-op artifact has no `compileSdk` requirement.
+- **Android Gradle Plugin 8.10 or newer.** Tested with AGP 8.10.1 on Gradle 8.11.1.
+- **Kotlin 2.0 or newer** if the app calls `Tracewell` from Kotlin: the public classes are written with Kotlin 2.0 metadata. The rest of the SDK is built with Kotlin 2.2 but is only read at run time.
+- **Compose is upgraded to 1.8.x** in debug builds if the app uses an older version, because Gradle picks the highest.
+- **If the app removes AndroidX Startup** from its manifest (`InitializationProvider` with `tools:node="remove"`), Tracewell cannot start itself. Add a small debug-only `ContentProvider` in `src/debug` that calls `Tracewell.install(context, "yourdb")`.
+- Tracewell reads the database read-only, so a database encrypted with SQLCipher in that build cannot be opened.
+
+The versions behind these requirements are in [gradle/libs.versions.toml](./gradle/libs.versions.toml). To see why a library
+version was chosen, look for `minCompileSdk` in its `aar-metadata.properties`.
+
 ### Running the apps
 
 - Android sample app: `./gradlew :samples:android:installDebug`
