@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <!-- Own task, so Tracewell shows as a separate card in Recents and never touches the host's back stack. -->
+        <activity
+            android:name="io.github.dirajnaik20.tracewell.android.TracewellActivity"
+            android:exported="false"
+            android:label="@string/tracewell_name"
+            android:taskAffinity="${applicationId}.tracewell"
+            android:theme="@style/Theme.Tracewell" />
+
+        <!-- Starts Tracewell without any code in the host app. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="io.github.dirajnaik20.tracewell.android.TracewellInitializer"
+                android:value="androidx.startup" />
+        </provider>
+    </application>
+
+</manifest>

@@ -27,5 +27,7 @@ dependencyResolutionManagement {
     }
 }
 
-include(":androidApp")
-include(":shared")
+include(":sdk")
+include(":tracewell-android")
+include(":tracewell-android-noop")
+include(":samples:android")

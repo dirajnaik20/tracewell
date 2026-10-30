@@ -1,4 +1,4 @@
-package io.github.dirajnaik20.tracewell
+package io.github.dirajnaik20.tracewellsample
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase

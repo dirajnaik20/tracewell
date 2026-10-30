@@ -18,7 +18,7 @@ kotlin {
         }
     }
     android {
-       namespace = "io.github.dirajnaik20.tracewell.shared"
+       namespace = "io.github.dirajnaik20.tracewell.sdk"
        compileSdk = libs.versions.android.compileSdk.get().toInt()
        minSdk = libs.versions.android.minSdk.get().toInt()
        compilerOptions {
@@ -50,8 +50,8 @@ kotlin {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
             implementation(libs.androidx.lifecycle.runtimeCompose)
-            implementation(libs.androidx.sqlite)
-            implementation(libs.kotlinx.coroutines.core)
+            api(libs.androidx.sqlite)
+            api(libs.kotlinx.coroutines.core)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
