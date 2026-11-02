@@ -16,6 +16,9 @@ dependencies {
     // How a real app adds Tracewell: the full SDK in debug, an empty twin in release.
     debugImplementation(project(":tracewell-android"))
     releaseImplementation(project(":tracewell-android-noop"))
+    debugImplementation(project(":tracewell-okhttp"))
+    releaseImplementation(project(":tracewell-okhttp-noop"))
+    implementation(libs.okhttp)
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.compose.foundation)
@@ -59,7 +62,7 @@ android {
 
 /**
  * The rule that matters most for an SDK like this: a release build contains no Tracewell code except
- * the empty `Tracewell` class from the no-op artifact. This reads every class name out of the built
+ * the two empty classes (`Tracewell` and `TracewellInterceptor`) from the no-op artifacts. This reads every class name out of the built
  * APK and fails if anything else from Tracewell is in there.
  *
  * Run `./gradlew :samples:android:verifyReleaseHasNoTracewell`. Pass `-Ptracewell.checkVariant=debug`
@@ -82,7 +85,9 @@ tasks.register("verifyReleaseHasNoTracewell") {
         val typeName = Regex("Lio/github/dirajnaik20/tracewell/[A-Za-z0-9_$/]+;")
         val allowed = { name: String ->
             name == "Lio/github/dirajnaik20/tracewell/Tracewell;" ||
-                name.startsWith("Lio/github/dirajnaik20/tracewell/noop/")
+                name == "Lio/github/dirajnaik20/tracewell/okhttp/TracewellInterceptor;" ||
+                name.startsWith("Lio/github/dirajnaik20/tracewell/noop/") ||
+                name.startsWith("Lio/github/dirajnaik20/tracewell/okhttp/noop/")
         }
         val offenders = sortedSetOf<String>()
         ZipFile(apks.first()).use { zip ->

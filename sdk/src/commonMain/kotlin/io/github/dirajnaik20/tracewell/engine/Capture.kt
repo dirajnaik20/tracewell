@@ -2,6 +2,8 @@ package io.github.dirajnaik20.tracewell.engine
 
 import io.github.dirajnaik20.tracewell.core.CrashRecord
 import io.github.dirajnaik20.tracewell.core.LogEvent
+import io.github.dirajnaik20.tracewell.net.NetworkCapture
+import io.github.dirajnaik20.tracewell.net.NetworkStore
 import kotlinx.coroutines.flow.Flow
 
 /** Supplies log lines from the platform. Everything after this (filters, collapsing) is shared. */
@@ -25,4 +27,6 @@ class TracewellHost(
     val inspector: DatabaseInspector,
     val logs: LogSource,
     val crashes: CrashStore,
+    /** The API calls captured by the Tracewell OkHttp interceptor. */
+    val network: NetworkStore = NetworkCapture.store,
 )

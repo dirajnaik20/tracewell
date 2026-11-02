@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.dirajnaik20.tracewell.core.CrashRecord
 import io.github.dirajnaik20.tracewell.core.LogEvent
 import io.github.dirajnaik20.tracewell.core.LogIntake
+import io.github.dirajnaik20.tracewell.core.LogQuery
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -12,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -31,6 +33,14 @@ class LogViewModel(private val source: LogSource, private val crashStore: CrashS
     private val mutableError = MutableStateFlow<String?>(null)
     /** Why capture stopped, if the platform source failed. */
     val captureError: StateFlow<String?> = mutableError.asStateFlow()
+
+    private val mutableQuery = MutableStateFlow(LogQuery())
+    /** What the Logs tab filters by. Kept here so it survives switching tabs. */
+    val query: StateFlow<LogQuery> = mutableQuery.asStateFlow()
+
+    fun updateQuery(change: (LogQuery) -> LogQuery) {
+        mutableQuery.update(change)
+    }
 
     init {
         viewModelScope.launch {

@@ -26,11 +26,9 @@ import io.github.dirajnaik20.tracewell.ui.theme.Tracewell
 import io.github.dirajnaik20.tracewell.ui.theme.TracewellSpacing
 
 enum class TracewellTab(val label: String, val glyph: TwGlyph) {
-    Overview("Overview", TwGlyph.Overview),
     Data("Data", TwGlyph.Data),
+    Network("Network", TwGlyph.Network),
     Logs("Logs", TwGlyph.Logs),
-    Bundles("Bundles", TwGlyph.Bundles),
-    Search("Search", TwGlyph.Search),
 }
 
 /** Compose-drawn tab bar. Phase 2 swaps this for native UITabBarController on iOS. */
@@ -65,9 +63,9 @@ fun TracewellTabBar(selected: TracewellTab, onSelect: (TracewellTab) -> Unit) {
     }
 }
 
-/** Large-title-free top bar: title on the left, one avatar button on the right. */
+/** Title on the left (with a back arrow on detail screens), and one control on the right: pause or resume live updates. */
 @Composable
-fun TracewellTopBar(title: String, onBack: (() -> Unit)? = null) {
+fun TracewellTopBar(title: String, live: Boolean, onToggleLive: () -> Unit, onBack: (() -> Unit)? = null) {
     val colors = Tracewell.colors
     Row(
         Modifier.fillMaxWidth().background(colors.chrome).heightIn(min = 56.dp).padding(horizontal = TracewellSpacing.screenEdge),
@@ -86,13 +84,20 @@ fun TracewellTopBar(title: String, onBack: (() -> Unit)? = null) {
             TwText(title, style = Tracewell.type.navTitle, color = colors.content, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box(
-            Modifier
-                .size(TracewellSpacing.minTouchTarget)
-                .pressable(onClickLabel = "Account") {},
-            contentAlignment = Alignment.Center,
+            Modifier.heightIn(min = TracewellSpacing.minTouchTarget)
+                .pressable(onClickLabel = if (live) "Pause live updates" else "Resume live updates", onClick = onToggleLive),
+            contentAlignment = Alignment.CenterEnd,
         ) {
-            Box(Modifier.size(32.dp).clip(CircleShape).background(colors.accent), contentAlignment = Alignment.Center) {
-                TwIcon(TwGlyph.Person, colors.onAccent, size = 14.dp, description = "Account")
+            Row(
+                Modifier.background(if (live) colors.accentContainer else colors.tile, CircleShape)
+                    .padding(start = if (live) 6.dp else 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (live) LiveDot(colors.accent, 4.dp)
+                TwText(
+                    if (live) "Live" else "Paused",
+                    style = Tracewell.type.captionStrong, color = if (live) colors.accent else colors.contentSecondary,
+                )
             }
         }
     }

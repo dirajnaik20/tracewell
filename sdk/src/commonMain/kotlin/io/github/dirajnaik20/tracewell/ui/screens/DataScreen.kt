@@ -91,7 +91,6 @@ fun DataScreen(
                 }
             }
         }
-        UtilitiesCard()
     }
 }
 
@@ -147,14 +146,6 @@ private fun DatabaseCard(info: DatabaseInfo) {
                         Tag("SQLite ${info.sqliteVersion}", background = colors.tile)
                     }
                     TwText(info.path, style = Tracewell.type.mono, color = colors.contentSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Box(
-                    Modifier.size(TracewellSpacing.minTouchTarget).pressable(onClickLabel = "More database actions") {},
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(Modifier.size(32.dp).clip(CircleShape).background(colors.tile), contentAlignment = Alignment.Center) {
-                        TwIcon(TwGlyph.More, colors.content, size = 18.dp, description = "More database actions")
-                    }
                 }
             }
             Row(
@@ -232,52 +223,6 @@ private fun TableCard(table: TableInfo, mode: DataViewMode, sinceChange: Long?, 
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun UtilitiesCard() {
-    val colors = Tracewell.colors
-    GroupedCard {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel("Utilities & testing")
-                TwText("Debugger v2.4", style = Tracewell.type.captionStrong, color = colors.accent)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                UtilityTile("Mock Data", "Inject 50 fixtures", TwGlyph.Sparkle, primary = true, modifier = Modifier.weight(1f))
-                UtilityTile("Schema", "DDL & Index visualizer", TwGlyph.Schema, primary = false, modifier = Modifier.weight(1f))
-            }
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = TracewellSpacing.minTouchTarget)
-                    .clip(RoundedCornerShape(8.dp)).background(colors.tile)
-                    .pressable(onClickLabel = "Open Query Scratchpad") {}.padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TwIcon(TwGlyph.Terminal, colors.contentSecondary, size = 18.dp)
-                TwText("Open Query Scratchpad", Modifier.weight(1f), style = Tracewell.type.bodyStrong, color = colors.content)
-                TwText("⌘K", style = Tracewell.type.mono, color = colors.contentSecondary)
-            }
-        }
-    }
-}
-
-@Composable
-private fun UtilityTile(title: String, subtitle: String, glyph: TwGlyph, primary: Boolean, modifier: Modifier) {
-    val colors = Tracewell.colors
-    val background = if (primary) colors.accent else colors.accentContainer
-    val foreground = if (primary) colors.onAccent else colors.accent
-    Column(
-        modifier.heightIn(min = 80.dp).clip(RoundedCornerShape(12.dp)).background(background)
-            .pressable(onClickLabel = title) {}.padding(12.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        TwIcon(glyph, foreground, size = 18.dp)
-        Column {
-            TwText(title, style = Tracewell.type.bodyStrong, color = foreground)
-            TwText(subtitle, style = Tracewell.type.caption, color = foreground)
         }
     }
 }

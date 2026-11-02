@@ -5,9 +5,6 @@ import io.github.dirajnaik20.tracewell.core.CrashRecord
 import io.github.dirajnaik20.tracewell.core.LogEvent
 import io.github.dirajnaik20.tracewell.core.LogIntake
 import io.github.dirajnaik20.tracewell.core.LogLevel
-import io.github.dirajnaik20.tracewell.engine.ChangeKind
-import io.github.dirajnaik20.tracewell.engine.DbChange
-import io.github.dirajnaik20.tracewell.ui.screens.buildTimeline
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -79,18 +76,5 @@ class LogCaptureTest {
         assertNull(CrashCodec.decode(""))
         assertNull(CrashCodec.decode("tracewell-crash-v1\ntime=5\n"))
         assertNull(CrashCodec.decode("something else\n---\n"))
-    }
-
-    @Test
-    fun timelineMergesLogsAndChangesNewestFirst() {
-        val changes = listOf(DbChange(300, "users", ChangeKind.Added, "Row added to users"))
-        val logs = listOf(
-            line(100, "old"), line(200, "dup"), line(210, "dup"), line(400, "debug only", LogLevel.Debug),
-            line(500, "boom", LogLevel.Error),
-        )
-        val titles = buildTimeline(changes, logs).map { it.event(1_000) }
-        assertEquals(listOf("[Tag] boom", "Row added to users", "[Tag] dup", "[Tag] old"), titles.map { it.title })
-        assertEquals("×2", titles[2].detail)
-        assertEquals("ERROR", titles[0].tag.uppercase().take(5))
     }
 }

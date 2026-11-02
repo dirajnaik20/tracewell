@@ -7,15 +7,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import io.github.dirajnaik20.tracewell.ui.components.TwText
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +44,9 @@ import io.github.dirajnaik20.tracewell.core.LogEvent
 import io.github.dirajnaik20.tracewell.core.LogFilter
 import io.github.dirajnaik20.tracewell.core.LogGroup
 import io.github.dirajnaik20.tracewell.core.LogLevel
+import io.github.dirajnaik20.tracewell.core.LogQuery
+import io.github.dirajnaik20.tracewell.core.TagStat
+import io.github.dirajnaik20.tracewell.core.tagStats
 import io.github.dirajnaik20.tracewell.core.PromptBuilder
 import io.github.dirajnaik20.tracewell.engine.formatAgo
 import io.github.dirajnaik20.tracewell.engine.formatCount
@@ -47,8 +55,11 @@ import io.github.dirajnaik20.tracewell.ui.components.GroupedCard
 import io.github.dirajnaik20.tracewell.ui.components.InsetDivider
 import io.github.dirajnaik20.tracewell.ui.components.LiveDot
 import io.github.dirajnaik20.tracewell.ui.components.Tag
+import io.github.dirajnaik20.tracewell.ui.components.TwChip
 import io.github.dirajnaik20.tracewell.ui.components.TwGlyph
 import io.github.dirajnaik20.tracewell.ui.components.TwIcon
+import io.github.dirajnaik20.tracewell.ui.components.TwSearchField
+import io.github.dirajnaik20.tracewell.ui.components.TwSegmented
 import io.github.dirajnaik20.tracewell.ui.components.pressable
 import io.github.dirajnaik20.tracewell.ui.theme.Tracewell
 import io.github.dirajnaik20.tracewell.ui.theme.TracewellSpacing
@@ -62,35 +73,56 @@ fun LogsScreen(
     lines: List<LogEvent>,
     crash: CrashRecord?,
     captureError: String?,
-    streaming: Boolean,
+    live: Boolean,
+    query: LogQuery,
+    onQueryChange: ((LogQuery) -> LogQuery) -> Unit,
     onClear: () -> Unit,
     onDismissCrash: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = Tracewell.colors
     val now = rememberNowMillis()
-    var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf(LogFilter.ErrorsAndWarnings) }
-    val rows = remember(lines, filter, query) {
-        val matching = lines.filter { filter.accepts(it.level) }
-            .filter { query.isBlank() || it.tag.contains(query, true) || it.message.contains(query, true) }
-        LogCollapser.collapse(matching).asReversed().take(MAX_ROWS)
+    val rows = remember(lines, query) {
+        LogCollapser.collapse(lines.filter(query::accepts)).asReversed().take(MAX_ROWS)
     }
+    // What the filters are hiding. Without this the screen just looks empty and it seems nothing is captured.
+    val hiddenByLevel = remember(lines, query) { query.hiddenByLevel(lines) }
+    val hiddenSystem = remember(lines, query) { query.hiddenAsSystem(lines) }
+    val chips = remember(lines, query) { query.chipTags(lines) }
     val rowKeys = remember(rows) {
         uniqueKeys(rows.map { "${it.first.timeMillis}|${it.first.thread}|${it.first.tag}|${it.first.message.hashCode()}" })
+    }
+    val toggleTag = { tag: String ->
+        onQueryChange { q -> q.copy(tags = if (tag in q.tags) q.tags - tag else q.tags + tag) }
     }
 
     LazyColumn(
         modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = TracewellSpacing.screenEdge, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item { SearchField(query) { query = it } }
-        item { FilterControl(filter) { filter = it } }
+        item { Section { TwSearchField(query.text, "Filter logs or tags...", { text -> onQueryChange { it.copy(text = text) } }) } }
+        item { Section { TwSegmented(LogFilter.entries, query.level, { it.label }, { level -> onQueryChange { it.copy(level = level) } }) } }
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Section {
+                TagChipsRow(
+                    chips = chips, query = query,
+                    onToggle = toggleTag,
+                    onClearTags = { onQueryChange { it.copy(tags = emptySet()) } },
+                )
+            }
+        }
+        item {
+            Section {
+                SystemLogsSwitch(
+                    hideSystem = query.hideSystem, hidden = hiddenSystem,
+                    onChange = { on -> onQueryChange { it.copy(hideSystem = on) } },
+                )
+            }
+        }
+        item {
+            Section { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (streaming) {
+                    if (live) {
                         LiveDot(colors.accent, 4.dp)
                         TwText("LIVE TAIL STREAM", style = Tracewell.type.sectionLabel, color = colors.accent)
                     } else {
@@ -101,14 +133,19 @@ fun LogsScreen(
                     "Buffer: ${formatCount(lines.size.toLong())} / ${formatCount(BUFFER_CAPACITY.toLong())} lines",
                     style = Tracewell.type.mono, color = colors.contentSecondary,
                 )
-            }
+            } }
         }
         captureError?.let { message ->
-            item { TwText("Log capture stopped: $message", style = Tracewell.type.mono, color = colors.error) }
+            item { Section { TwText("Log capture stopped: $message", style = Tracewell.type.mono, color = colors.error) } }
         }
-        if (crash != null) item { CrashCard(crash, lines, now.value, onDismissCrash) }
+        if (hiddenByLevel > 0) {
+            item {
+                Section { HiddenLinesNotice(hiddenByLevel, query.level, onShowAll = { onQueryChange { it.copy(level = LogFilter.All) } }) }
+            }
+        }
+        if (crash != null) item { Section { CrashCard(crash, lines, now.value, onDismissCrash) } }
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Section { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     TwText("Structured Stream", style = Tracewell.type.title, color = colors.content)
                     Tag(formatCount(rows.size.toLong()), background = colors.accentContainer, foreground = colors.accent)
@@ -117,7 +154,7 @@ fun LogsScreen(
                     Modifier.heightIn(min = TracewellSpacing.minTouchTarget).pressable(onClickLabel = "Clear log lines", onClick = onClear),
                     contentAlignment = Alignment.CenterEnd,
                 ) { TwText("Clear", style = Tracewell.type.captionStrong, color = colors.accent) }
-            }
+            } }
         }
         if (rows.isEmpty()) {
             item {
@@ -129,9 +166,8 @@ fun LogsScreen(
                 }
             }
         } else {
-            // Rows sit directly against each other, so the 16dp gap above is pulled back out.
             items(rows.size, key = { rowKeys[it] }, contentType = { "log-row" }) { index ->
-                CardRow(index, rows.size, Modifier.offset(y = if (index == 0) 0.dp else (-16).dp)) {
+                CardRow(index, rows.size) {
                     Column {
                         if (index > 0) InsetDivider(startInset = 12.dp)
                         LogRow(rows[index], now.value)
@@ -142,46 +178,86 @@ fun LogsScreen(
     }
 }
 
+/** Space below a block, in place of list spacing, so the rows of the stream can sit flush against each other. */
 @Composable
-private fun SearchField(query: String, onChange: (String) -> Unit) {
-    val colors = Tracewell.colors
+private fun Section(content: @Composable () -> Unit) {
+    Box(Modifier.padding(bottom = 16.dp)) { content() }
+}
+
+/** A scrolling row of the busiest tags. Tapping chooses a tag; several can be chosen. "All" clears the choice. */
+@Composable
+private fun TagChipsRow(
+    chips: List<TagStat>,
+    query: LogQuery,
+    onToggle: (String) -> Unit,
+    onClearTags: () -> Unit,
+) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = TracewellSpacing.minTouchTarget).clip(RoundedCornerShape(10.dp))
-            .background(colors.tile).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TwIcon(TwGlyph.Search, colors.contentSecondary, size = 16.dp)
-        Box(Modifier.weight(1f)) {
-            if (query.isEmpty()) TwText("Filter logs or tags...", style = Tracewell.type.body, color = colors.contentSecondary)
-            BasicTextField(
-                value = query, onValueChange = onChange, singleLine = true,
-                textStyle = Tracewell.type.body.copy(color = colors.content),
-                cursorBrush = SolidColor(colors.accent),
-                modifier = Modifier.fillMaxWidth(),
+        TwChip("All", selected = query.tags.isEmpty(), onClick = onClearTags)
+        chips.forEach { stat ->
+            TwChip(
+                label = stat.tag, count = stat.count, selected = stat.tag in query.tags,
+                warning = stat.problems > 0,
+                onClick = { onToggle(stat.tag) },
             )
         }
-        TwIcon(TwGlyph.Mic, colors.contentSecondary, size = 16.dp, description = "Dictate")
     }
 }
 
+/** Android writes a lot of its own lines (Choreographer, HWUI...). This hides them so the app's own lines stand out. */
 @Composable
-private fun FilterControl(selected: LogFilter, onSelect: (LogFilter) -> Unit) {
+private fun SystemLogsSwitch(hideSystem: Boolean, hidden: Int, onChange: (Boolean) -> Unit) {
     val colors = Tracewell.colors
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(colors.tile).padding(2.dp)) {
-        LogFilter.entries.forEach { option ->
-            val isSelected = option == selected
-            Box(
-                Modifier.weight(1f).heightIn(min = TracewellSpacing.minTouchTarget).clip(RoundedCornerShape(8.dp))
-                    .background(if (isSelected) colors.tileStrong else colors.tile)
-                    .semantics { this.selected = isSelected }
-                    .pressable(role = Role.Tab, onClickLabel = option.label) { onSelect(option) }
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                TwText(option.label, style = Tracewell.type.captionStrong, color = colors.content)
-            }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = TracewellSpacing.minTouchTarget).background(colors.tile, RoundedCornerShape(10.dp))
+            .padding(start = 12.dp, end = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+            TwText("Hide system logs", style = Tracewell.type.bodyStrong, color = colors.content)
+            TwText(
+                when {
+                    !hideSystem -> "Showing everything Android writes for your app"
+                    hidden > 0 -> "${formatCount(hidden.toLong())} lines from Android itself hidden"
+                    else -> "Lines from Android itself, such as Choreographer and HWUI"
+                },
+                style = Tracewell.type.caption, color = colors.contentSecondary,
+            )
         }
+        Switch(
+            checked = hideSystem, onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = colors.onAccent, checkedTrackColor = colors.accent,
+                uncheckedThumbColor = colors.contentSecondary, uncheckedTrackColor = colors.tileStrong,
+                uncheckedBorderColor = colors.divider,
+            ),
+        )
+    }
+}
+
+/** Says how many lines the level filter hides, with one tap to show them. */
+@Composable
+private fun HiddenLinesNotice(hidden: Int, filter: LogFilter, onShowAll: () -> Unit) {
+    val colors = Tracewell.colors
+    val what = if (filter == LogFilter.ErrorsAndWarnings) "info and debug" else "debug and verbose"
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = TracewellSpacing.minTouchTarget).clip(RoundedCornerShape(10.dp))
+            .background(colors.tile)
+            .pressable(onClickLabel = "Show all log lines", onClick = onShowAll)
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TwText(
+            "${formatCount(hidden.toLong())} $what lines hidden by the filter",
+            Modifier.weight(1f), style = Tracewell.type.caption, color = colors.contentSecondary,
+        )
+        TwText("Show all", Modifier.padding(start = 8.dp), style = Tracewell.type.captionStrong, color = colors.accent)
     }
 }
 
@@ -226,7 +302,6 @@ private fun CrashCard(crash: CrashRecord, lines: List<LogEvent>, now: Long, onDi
                         clipboard.setText(AnnotatedString(PromptBuilder.build(crash, summary, lines)))
                         copied = true
                     }
-                    ActionButton("Explain", TwGlyph.Sparkle, primary = false, modifier = Modifier.weight(1f)) {}
                 }
                 TwText(
                     "Prompts formatted with the last ${PromptBuilder.CONTEXT_LINES} log lines",

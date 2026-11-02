@@ -11,7 +11,9 @@ This is a Kotlin Multiplatform project targeting Android, iOS.
   It starts itself, adds a "Tracewell" launcher shortcut, and opens Tracewell in its own task.
 * [/tracewell-android-noop](./tracewell-android-noop) has the same public API with empty bodies, for `releaseImplementation`,
   so a release build contains no Tracewell code.
-* [/samples/android](./samples/android) is a small host app that uses both, and checks the release build.
+* [/tracewell-okhttp](./tracewell-okhttp) is an OkHttp interceptor that records the app's API calls for the Network tab, and
+  [/tracewell-okhttp-noop](./tracewell-okhttp-noop) is its empty twin for builds without Tracewell.
+* [/samples/android](./samples/android) is a small host app that uses all of them, and checks the release build.
 
 ### Using it in an Android app
 
@@ -22,6 +24,22 @@ releaseImplementation(project(":tracewell-android-noop"))
 
 No code is needed: Tracewell finds the app's database and adds a launcher shortcut. `Tracewell.open(context)` opens it
 from code, and `Tracewell.install(context, databaseName = "app.db")` picks a specific database.
+
+### Seeing API calls (the Network tab)
+
+The Network tab needs one line, because OkHttp has no global hook. Add the interceptor where the app builds its
+`OkHttpClient`, in debug builds only, before any interceptor that encrypts or compresses bodies:
+
+```kotlin
+debugImplementation("dev.tracewell:tracewell-okhttp:0.1.0")
+releaseImplementation("dev.tracewell:tracewell-okhttp-noop:0.1.0")   // and the same for every other non-debug build type
+
+OkHttpClient.Builder()
+    .apply { TracewellInterceptor().takeIf { BuildConfig.DEBUG }?.let { addInterceptor(it) } }
+```
+
+It records method, URL, headers, bodies (up to 256 KB as text), status, timing and size, and never changes a request or
+a response. Until it is added, the Network tab shows the code to paste.
 
 ### Using it in another app on this machine
 

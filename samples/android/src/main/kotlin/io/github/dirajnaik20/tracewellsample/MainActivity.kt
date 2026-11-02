@@ -23,10 +23,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.dirajnaik20.tracewell.Tracewell
+import io.github.dirajnaik20.tracewell.okhttp.TracewellInterceptor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * A stand-in for a real app. It owns a database and writes to it, and logs while it does. Tracewell
@@ -34,6 +39,9 @@ import kotlinx.coroutines.withContext
  */
 class MainActivity : ComponentActivity() {
     private lateinit var helper: SampleDatabase
+
+    // How a real app adds Tracewell's API capture: one line where it builds its client.
+    private val client = OkHttpClient.Builder().addInterceptor(TracewellInterceptor()).build()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -49,7 +57,11 @@ class MainActivity : ComponentActivity() {
                 var step = 0
                 while (true) {
                     delay(4_000)
-                    withContext(Dispatchers.IO) { helper.simulateHostActivity(step++) }
+                    withContext(Dispatchers.IO) {
+                        helper.simulateHostActivity(step)
+                        callApi(step)
+                        step++
+                    }
                 }
             }
         }
@@ -77,6 +89,25 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    /** A mix of good and bad API calls, so the Network tab has something to show. */
+    private fun callApi(step: Int) {
+        val json = "application/json".toMediaType()
+        val request = when (step % 6) {
+            0 -> Request.Builder().url("https://jsonplaceholder.typicode.com/posts/${1 + step % 5}")
+            1 -> Request.Builder().url("https://jsonplaceholder.typicode.com/posts")
+                .post("""{"title":"hello","body":"from the sample app","userId":$step}""".toRequestBody(json))
+            2 -> Request.Builder().url("https://jsonplaceholder.typicode.com/posts/99999")
+            3 -> Request.Builder().url("https://httpbin.org/status/401").header("Authorization", "Bearer sample-token-$step")
+            4 -> Request.Builder().url("https://jsonplaceholder.typicode.com/comments?postId=1")
+            else -> Request.Builder().url("https://this-host-does-not-exist.invalid/ping")
+        }
+        try {
+            client.newCall(request.build()).execute().use { it.body?.string() }
+        } catch (e: java.io.IOException) {
+            // Failed calls are the point of the last case: Tracewell shows them as Failed.
         }
     }
 

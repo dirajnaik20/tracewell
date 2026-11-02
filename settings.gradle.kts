@@ -30,4 +30,6 @@ dependencyResolutionManagement {
 include(":sdk")
 include(":tracewell-android")
 include(":tracewell-android-noop")
+include(":tracewell-okhttp")
+include(":tracewell-okhttp-noop")
 include(":samples:android")

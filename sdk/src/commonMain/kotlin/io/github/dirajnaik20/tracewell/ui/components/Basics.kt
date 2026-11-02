@@ -121,7 +121,13 @@ fun IconTile(
  * the last rounds the bottom, so the rows together look like one grouped card.
  */
 @Composable
-fun CardRow(index: Int, count: Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun CardRow(
+    index: Int,
+    count: Int,
+    modifier: Modifier = Modifier,
+    color: Color = Tracewell.colors.surface,
+    content: @Composable () -> Unit,
+) {
     val radius = TracewellSpacing.cardRadius
     val shape = RoundedCornerShape(
         topStart = if (index == 0) radius else 0.dp,
@@ -129,5 +135,5 @@ fun CardRow(index: Int, count: Int, modifier: Modifier = Modifier, content: @Com
         bottomStart = if (index == count - 1) radius else 0.dp,
         bottomEnd = if (index == count - 1) radius else 0.dp,
     )
-    Box(modifier.fillMaxWidth().background(Tracewell.colors.surface, shape)) { content() }
+    Box(modifier.fillMaxWidth().background(color, shape)) { content() }
 }
