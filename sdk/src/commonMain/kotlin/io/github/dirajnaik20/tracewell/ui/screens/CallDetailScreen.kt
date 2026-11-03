@@ -56,8 +56,6 @@ import io.github.dirajnaik20.tracewell.ui.theme.TracewellSpacing
 private enum class Part(val label: String) { Request("Request"), Response("Response") }
 private enum class BodyView(val label: String) { Tree("Tree"), Raw("Raw") }
 
-/** Rows of a body drawn at once; "Show more" adds this many. A big body would otherwise freeze the screen. */
-private const val ROW_STEP = 300
 
 @Composable
 fun CallDetailScreen(
@@ -187,112 +185,17 @@ private fun HeadersCard(title: String, headers: List<HttpHeader>, reveal: Boolea
 }
 
 @Composable
-private fun LinkButton(label: String, onClick: () -> Unit) {
+internal fun LinkButton(label: String, onClick: () -> Unit) {
     Box(
         Modifier.heightIn(min = TracewellSpacing.minTouchTarget).pressable(onClickLabel = label, onClick = onClick).padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) { TwText(label, style = Tracewell.type.captionStrong, color = Tracewell.colors.accent) }
 }
 
-/** The payload: a header card, then the body as separate rows so a long one stays fast. */
+/** The payload, with the body viewer. */
 private fun androidx.compose.foundation.lazy.LazyListScope.bodySection(callId: Long, partName: String, body: HttpBody?) {
     item(key = "body-head-$partName") {
-        Gap { BodyBlock(callId, partName, body) }
-    }
-}
-
-@Composable
-private fun BodyBlock(callId: Long, partName: String, body: HttpBody?) {
-    val colors = Tracewell.colors
-    val clipboard = LocalClipboardManager.current
-    var view by remember(callId, partName) { mutableStateOf(BodyView.Tree) }
-    var search by remember(callId, partName) { mutableStateOf("") }
-    var folded by remember(callId, partName) { mutableStateOf(emptySet<String>()) }
-    var limit by remember(callId, partName, view) { mutableStateOf(ROW_STEP) }
-    val json = remember(body?.text) { body?.text?.let(::parseJson) }
-    val treeRows = remember(json, folded) { json?.let { flattenJson(it, folded) }.orEmpty() }
-    val rawLines = remember(json, body?.text) { (json?.let(::prettyJson) ?: body?.text.orEmpty()).lines() }
-    val showTree = json != null && view == BodyView.Tree
-
-    GroupedCard {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TwText("Payload body", style = Tracewell.type.bodyStrong, color = colors.content)
-                    if (body != null) Tag(
-                        listOfNotNull(if (json != null) "JSON" else body.contentType?.substringBefore(';'), if (body.sizeBytes >= 0) formatBytes(body.sizeBytes) else null).joinToString(" · "),
-                        background = colors.tile, foreground = colors.contentSecondary, style = Tracewell.type.mono,
-                    )
-                }
-                if (body?.text != null) LinkButton("Copy", { clipboard.setText(AnnotatedString(body.text)) })
-            }
-            when {
-                body == null || (body.text != null && body.text.isEmpty() && body.sizeBytes <= 0) ->
-                    TwText("No body.", style = Tracewell.type.body, color = colors.contentSecondary)
-                body.text == null -> TwText(
-                    if (body.sizeBytes < 0) "A stream with no end, so it is not captured." else "Binary content (${formatBytes(body.sizeBytes)}). Not shown.",
-                    style = Tracewell.type.body, color = colors.contentSecondary,
-                )
-                else -> {
-                    if (json != null) TwSegmented(BodyView.entries, view, { it.label }, { view = it })
-                    TwSearchField(search, "Search in body", { search = it })
-                    if (body.truncated) TwText(
-                        "Showing the first ${formatBytes(body.text.length.toLong())} of ${formatBytes(body.sizeBytes)}.",
-                        style = Tracewell.type.caption, color = colors.warning,
-                    )
-                    val lines = if (showTree) treeRows.size else rawLines.size
-                    val matches = if (search.isBlank()) 0 else if (showTree) treeRows.count { rowMatches(it, search) } else rawLines.count { it.contains(search, ignoreCase = true) }
-                    if (search.isNotBlank()) TwText(if (matches == 0) "No matches" else "$matches ${if (matches == 1) "match" else "matches"}", style = Tracewell.type.caption, color = colors.contentSecondary)
-                    Column(Modifier.fillMaxWidth().background(colors.tile, RoundedCornerShape(8.dp)).padding(8.dp)) {
-                        if (showTree) {
-                            treeRows.take(limit).forEach { row ->
-                                TreeRow(row, hit = search.isNotBlank() && rowMatches(row, search)) {
-                                    folded = if (row.path in folded) folded - row.path else folded + row.path
-                                }
-                            }
-                        } else {
-                            rawLines.take(limit).forEach { line ->
-                                val hit = search.isNotBlank() && line.contains(search, ignoreCase = true)
-                                TwText(line.ifEmpty { " " }, Modifier.fillMaxWidth().background(if (hit) colors.accentContainer else colors.tile), style = Tracewell.type.mono, color = colors.content)
-                            }
-                        }
-                        if (lines > limit) LinkButton("Show more (${formatCount((lines - limit).toLong())} lines left)") { limit += ROW_STEP }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun rowMatches(row: JsonRow, query: String) =
-    row.key?.contains(query, ignoreCase = true) == true || row.text.contains(query, ignoreCase = true)
-
-@Composable
-private fun TreeRow(row: JsonRow, hit: Boolean, onFold: () -> Unit) {
-    val colors = Tracewell.colors
-    Row(
-        Modifier.fillMaxWidth().background(if (hit) colors.accentContainer else colors.tile).padding(start = (row.depth * 14).dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        if (row.foldable) {
-            Box(
-                Modifier.width(24.dp).heightIn(min = 22.dp).pressable(onClickLabel = if (row.folded) "Expand" else "Collapse", onClick = onFold),
-                contentAlignment = Alignment.Center,
-            ) { TwIcon(if (row.folded) TwGlyph.Chevron else TwGlyph.ChevronDown, colors.contentSecondary, size = 12.dp) }
-        } else {
-            Box(Modifier.width(24.dp))
-        }
-        row.key?.let { TwText("\"$it\": ", style = Tracewell.type.monoStrong, color = colors.accent) }
-        TwText(
-            row.text, Modifier.weight(1f),
-            style = Tracewell.type.mono,
-            color = when (row.kind) {
-                JsonRow.Kind.String -> colors.content
-                JsonRow.Kind.Number -> colors.info
-                JsonRow.Kind.Bool, JsonRow.Kind.Null -> colors.warning
-                else -> colors.contentSecondary
-            },
-        )
+        Gap { BodyViewer(callId, partName, body) }
     }
 }
 

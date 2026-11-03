@@ -38,7 +38,7 @@ OkHttpClient.Builder()
     .apply { TracewellInterceptor().takeIf { BuildConfig.DEBUG }?.let { addInterceptor(it) } }
 ```
 
-It records method, URL, headers, bodies (up to 256 KB as text), status, timing and size, and never changes a request or
+It records method, URL, headers, bodies (up to 1 MB as text; longer ones are cut and marked), status, timing and size, and never changes a request or
 a response. Until it is added, the Network tab shows the code to paste.
 
 ### Using it in another app on this machine

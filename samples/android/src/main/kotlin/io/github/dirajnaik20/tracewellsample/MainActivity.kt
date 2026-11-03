@@ -41,7 +41,13 @@ class MainActivity : ComponentActivity() {
     private lateinit var helper: SampleDatabase
 
     // How a real app adds Tracewell's API capture: one line where it builds its client.
-    private val client = OkHttpClient.Builder().addInterceptor(TracewellInterceptor()).build()
+    // Like a real app, other interceptors that add headers (a login token, a client id) come AFTER Tracewell's.
+    private val client = OkHttpClient.Builder()
+        .addInterceptor(TracewellInterceptor())
+        .addInterceptor { chain ->
+            chain.proceed(chain.request().newBuilder().header("X-App-Version", "1.0.0").header("Authorization", "Bearer sample-token").build())
+        }
+        .build()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -96,12 +102,13 @@ class MainActivity : ComponentActivity() {
     private fun callApi(step: Int) {
         val json = "application/json".toMediaType()
         val request = when (step % 6) {
-            0 -> Request.Builder().url("https://jsonplaceholder.typicode.com/posts/${1 + step % 5}")
+            // Every twelfth call is a very large response (about 1 MB of JSON), to show how a cut-off body reads.
+            0 -> Request.Builder().url(if (step % 12 == 0) "https://jsonplaceholder.typicode.com/photos" else "https://jsonplaceholder.typicode.com/posts/${1 + step % 5}")
             1 -> Request.Builder().url("https://jsonplaceholder.typicode.com/posts")
                 .post("""{"title":"hello","body":"from the sample app","userId":$step}""".toRequestBody(json))
             2 -> Request.Builder().url("https://jsonplaceholder.typicode.com/posts/99999")
             3 -> Request.Builder().url("https://httpbin.org/status/401").header("Authorization", "Bearer sample-token-$step")
-            4 -> Request.Builder().url("https://jsonplaceholder.typicode.com/comments?postId=1")
+            4 -> Request.Builder().url("https://jsonplaceholder.typicode.com/comments")
             else -> Request.Builder().url("https://this-host-does-not-exist.invalid/ping")
         }
         try {

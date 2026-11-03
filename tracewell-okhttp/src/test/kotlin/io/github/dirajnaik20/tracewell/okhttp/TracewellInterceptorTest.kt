@@ -2,6 +2,7 @@ package io.github.dirajnaik20.tracewell.okhttp
 
 import io.github.dirajnaik20.tracewell.net.CallState
 import io.github.dirajnaik20.tracewell.net.NetworkCapture
+import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -114,5 +115,46 @@ class TracewellInterceptorTest {
     @Test
     fun creatingTheInterceptorMarksCaptureAsSetUp() {
         assertTrue(store.interceptorActive.value)
+    }
+
+    @Test
+    fun showsRequestHeadersThatLaterInterceptorsAdd() {
+        // Like the real app: the headers are added by interceptors that run AFTER Tracewell's.
+        val later = Interceptor { chain ->
+            chain.proceed(chain.request().newBuilder().header("Authorization", "Bearer abc").header("X-Client", "demo").build())
+        }
+        val withLater = OkHttpClient.Builder().addInterceptor(TracewellInterceptor()).addInterceptor(later).build()
+        server.enqueue(MockResponse().setBody("{}"))
+        withLater.newCall(Request.Builder().url(server.url("/leads")).build()).execute().close()
+        val names = store.snapshot.single().requestHeaders.map { it.name.lowercase() }
+        assertTrue("authorization" in names, "headers added by later interceptors are missing: $names")
+        assertTrue("x-client" in names)
+    }
+
+    @Test
+    fun showsTheHeadersOkHttpAddsItselfToo() {
+        server.enqueue(MockResponse().setBody("{}"))
+        get("/plain").close()
+        val names = store.snapshot.single().requestHeaders.map { it.name.lowercase() }
+        assertTrue("user-agent" in names, "expected the headers that went on the wire, got $names")
+        assertTrue("host" in names)
+    }
+
+    @Test
+    fun showsTheContentTypeOfAPostBody() {
+        server.enqueue(MockResponse().setBody("{}"))
+        val body = """{"a":1}""".toRequestBody("application/json; charset=utf-8".toMediaType())
+        client.newCall(Request.Builder().url(server.url("/x")).post(body).build()).execute().close()
+        val headers = store.snapshot.single().requestHeaders
+        assertTrue(headers.any { it.name.equals("Content-Type", true) && it.value.startsWith("application/json") })
+    }
+
+    @Test
+    fun aFailedCallStillShowsTheHeadersItHad() {
+        val url = server.url("/x")
+        server.shutdown()
+        val withHeader = OkHttpClient.Builder().addInterceptor(TracewellInterceptor()).build()
+        assertFailsWith<IOException> { withHeader.newCall(Request.Builder().url(url).header("X-Demo", "1").build()).execute() }
+        assertTrue(store.snapshot.single().requestHeaders.any { it.name == "X-Demo" })
     }
 }

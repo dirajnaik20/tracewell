@@ -16,7 +16,12 @@ import io.github.dirajnaik20.tracewell.net.NetworkStore
 import io.github.dirajnaik20.tracewell.net.StatusGroup
 import io.github.dirajnaik20.tracewell.net.aroundCall
 import io.github.dirajnaik20.tracewell.net.explanation
+import io.github.dirajnaik20.tracewell.net.containerPaths
+import io.github.dirajnaik20.tracewell.net.decodeForm
+import io.github.dirajnaik20.tracewell.net.describeJson
 import io.github.dirajnaik20.tracewell.net.flattenJson
+import io.github.dirajnaik20.tracewell.net.looksLikeJson
+import io.github.dirajnaik20.tracewell.net.prettyPrintLenient
 import io.github.dirajnaik20.tracewell.net.isSensitiveHeader
 import io.github.dirajnaik20.tracewell.net.parseJson
 import io.github.dirajnaik20.tracewell.net.prettyJson
@@ -181,7 +186,8 @@ class NetworkToolsTest {
         assertFalse(folded.any { it.key == "realm" })
         val row = folded.first { it.key == "error" }
         assertTrue(row.foldable && row.folded)
-        assertEquals("{ 2 }", row.text.removeSuffix(","))
+        // A folded object says what is inside it, so a list of folded items stays readable.
+        assertEquals("""{ "code": "X" · +1 more }""", row.text.removeSuffix(","))
         assertEquals(JsonRow.Kind.Bool, folded.first { it.key == "ok" }.kind)
     }
 
@@ -189,5 +195,76 @@ class NetworkToolsTest {
     fun prettyPrintsWithTwoSpaceIndent() {
         val pretty = prettyJson(parseJson("""{"a":[1,2],"b":"c"}""")!!)
         assertEquals("{\n  \"a\": [\n    1,\n    2\n  ],\n  \"b\": \"c\"\n}", pretty)
+    }
+
+    @Test
+    fun formatsMinifiedJsonOneValuePerLine() {
+        val pretty = prettyPrintLenient("""{"a":1,"b":[true,null],"c":{"d":"x"}}""")
+        val expected = listOf(
+            "{",
+            "  \"a\": 1,",
+            "  \"b\": [",
+            "    true,",
+            "    null",
+            "  ],",
+            "  \"c\": {",
+            "    \"d\": \"x\"",
+            "  }",
+            "}",
+        ).joinToString("\n")
+        assertEquals(expected, pretty)
+    }
+
+    @Test
+    fun formattingLeavesStringsExactlyAsTheyAre() {
+        val tricky = """{"s":"a, b: {c} [d] \"quoted\" \\ end","n":1}"""
+        val pretty = prettyPrintLenient(tricky)
+        assertTrue("""  "s": "a, b: {c} [d] \"quoted\" \\ end",""" in pretty, pretty)
+        assertEquals(pretty, prettyPrintLenient(pretty)) // formatting twice changes nothing
+    }
+
+    @Test
+    fun formatsJsonThatWasCutOff() {
+        // A big response cut at the size limit is not valid JSON, but should still read as lines, not as one long line.
+        val cut = """{"items":[{"id":1,"name":"first"},{"id":2,"name":"sec"""
+        assertNull(parseJson(cut))
+        assertTrue(looksLikeJson(cut))
+        val pretty = prettyPrintLenient(cut)
+        assertTrue(pretty.lines().size > 6, pretty)
+        assertTrue(""""name": "sec""" in pretty)
+    }
+
+    @Test
+    fun keepsEmptyContainersOnOneLine() {
+        assertEquals("{\n  \"a\": {},\n  \"b\": []\n}", prettyPrintLenient("""{"a": { }, "b":[ ]}"""))
+    }
+
+    @Test
+    fun aBigListOpensFoldedWithPreviewsOfEachItem() {
+        val doc = parseJson("""[{"id":1,"name":"Ann","email":"a@x.io","tags":["x"]},{"id":2,"name":"Bob","email":"b@x.io","tags":[]}]""")!!
+        val paths = containerPaths(doc, minDepth = 1)
+        assertEquals(setOf("/0", "/0/tags", "/1"), paths) // empty containers have nothing to fold
+        val rows = flattenJson(doc, paths)
+        assertEquals(4, rows.size) // the opening bracket, both items folded to one line each, the closing bracket
+        assertEquals("""{ "id": 1, "name": "Ann", "email": "a@x.io" · +1 more },""", rows[1].text)
+        assertEquals("""{ "id": 2, "name": "Bob", "email": "b@x.io" · +1 more }""", rows[2].text)
+        assertEquals("Array · 2 items", describeJson(doc))
+        assertEquals("Object · 1 key", describeJson(parseJson("""{"a":1}""")!!))
+    }
+
+    @Test
+    fun decodesFormBodies() {
+        assertEquals(listOf("user" to "ann lee", "q" to "a&b=c", "empty" to ""), decodeForm("user=ann+lee&q=a%26b%3Dc&empty="))
+        assertEquals(listOf("name" to "é"), decodeForm("name=%C3%A9"))
+    }
+
+    @Test
+    fun theStoreDropsTheOldestCallsOnceBodiesHoldTooMuchText() {
+        val store = NetworkStore(capacity = 100, maxTextChars = 1_000)
+        repeat(5) { i -> store.begin(call(url = "https://h/$i", body = "x".repeat(400))) }
+        // 400 characters each: only two fit within 1,000.
+        assertEquals(listOf("https://h/4", "https://h/3"), store.snapshot.map { it.url })
+        store.begin(call(url = "https://h/huge", body = "y".repeat(5_000)))
+        assertEquals(listOf("https://h/huge"), store.snapshot.map { it.url }) // a single oversized call is still kept
     }
 }

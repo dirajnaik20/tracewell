@@ -61,10 +61,26 @@ class TracewellInterceptor @JvmOverloads constructor(
                 it.copy(
                     state = CallState.Done, durationMillis = elapsedMillis(), statusCode = response.code, statusMessage = response.message,
                     protocol = response.protocol.toString(), responseHeaders = response.headers.toList(), responseBody = body,
+                    // The request as it left the app. Interceptors that run after this one add headers (login token,
+                    // client id) and OkHttp adds its own (Host, User-Agent), so the headers seen on the way in were incomplete.
+                    requestHeaders = sentHeaders(request, response),
                 )
             }
         }
         return response
+    }
+
+    /**
+     * Headers the server received. [Response.networkResponse] holds the request that went on the wire; when the answer
+     * came from the cache there was no network call, so the request as it left the app interceptors is the best there is.
+     */
+    private fun sentHeaders(original: Request, response: Response): List<HttpHeader> {
+        val sent = response.networkResponse?.request ?: response.request
+        val headers = sent.headers.toList()
+        val contentType = original.body?.contentType()?.toString()
+        return if (contentType != null && headers.none { it.name.equals("Content-Type", ignoreCase = true) }) {
+            headers + HttpHeader("Content-Type", contentType)
+        } else headers
     }
 
     private fun readRequestBody(request: Request): HttpBody? {
@@ -110,6 +126,6 @@ class TracewellInterceptor @JvmOverloads constructor(
     }
 
     companion object {
-        const val DEFAULT_MAX_BODY_BYTES: Long = 256 * 1024
+        const val DEFAULT_MAX_BODY_BYTES: Long = 1024 * 1024
     }
 }

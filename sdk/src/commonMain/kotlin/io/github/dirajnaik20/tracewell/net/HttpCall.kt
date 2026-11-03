@@ -58,8 +58,20 @@ data class HttpCall(
  * The calls captured so far, newest first, kept in memory only. Written from OkHttp's own threads and read by the
  * screen, so every change is one atomic update of a single state.
  */
-class NetworkStore(private val capacity: Int = 500) {
+class NetworkStore(private val capacity: Int = 500, private val maxTextChars: Long = 24_000_000) {
     private data class State(val calls: List<HttpCall>, val nextId: Long, val total: Long)
+
+    /** Drops the oldest calls once their bodies together hold more text than [maxTextChars], so memory stays bounded. */
+    private fun trimmed(calls: List<HttpCall>): List<HttpCall> {
+        var chars = calls.sumOf { (it.requestBody?.text?.length ?: 0) + (it.responseBody?.text?.length ?: 0).toLong() }
+        if (chars <= maxTextChars) return calls
+        val kept = calls.toMutableList()
+        while (kept.size > 1 && chars > maxTextChars) {
+            val dropped = kept.removeAt(kept.lastIndex)
+            chars -= (dropped.requestBody?.text?.length ?: 0) + (dropped.responseBody?.text?.length ?: 0)
+        }
+        return kept
+    }
 
     private val state = MutableStateFlow(State(emptyList(), nextId = 1, total = 0))
     private val interceptorSeen = MutableStateFlow(false)
@@ -80,14 +92,14 @@ class NetworkStore(private val capacity: Int = 500) {
     /** Records a call that has just been sent and returns its id. */
     fun begin(call: HttpCall): Long {
         val before = state.getAndUpdate { s ->
-            s.copy(calls = (listOf(call.copy(id = s.nextId)) + s.calls).take(capacity), nextId = s.nextId + 1, total = s.total + 1)
+            s.copy(calls = trimmed((listOf(call.copy(id = s.nextId)) + s.calls).take(capacity)), nextId = s.nextId + 1, total = s.total + 1)
         }
         return before.nextId
     }
 
     /** Changes a call, for example when its response arrives. Ignored if the call has already scrolled out. */
     fun update(id: Long, change: (HttpCall) -> HttpCall) {
-        state.update { s -> s.copy(calls = s.calls.map { if (it.id == id) change(it) else it }) }
+        state.update { s -> s.copy(calls = trimmed(s.calls.map { if (it.id == id) change(it) else it })) }
     }
 
     fun clear() {
