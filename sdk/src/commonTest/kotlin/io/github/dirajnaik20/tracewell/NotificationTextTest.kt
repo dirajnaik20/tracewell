@@ -4,6 +4,8 @@ import io.github.dirajnaik20.tracewell.core.CrashRecord
 import io.github.dirajnaik20.tracewell.net.CallState
 import io.github.dirajnaik20.tracewell.net.HttpCall
 import io.github.dirajnaik20.tracewell.net.NotificationContent
+import io.github.dirajnaik20.tracewell.net.NotificationRow
+import io.github.dirajnaik20.tracewell.net.NotificationStats
 import io.github.dirajnaik20.tracewell.net.NotificationText
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -65,6 +67,48 @@ class NotificationTextTest {
                 (7 downTo 4).map { "200  GET  /posts/$it · 120 ms" },
             content.lines,
         )
+    }
+
+    @Test
+    fun rowsCarryEachPartAndATone() {
+        val calls = listOf(
+            call(4, path = "/posts/1"),
+            call(3, path = "/missing", code = 404).copy(durationMillis = 85),
+            call(2, path = "/comments").copy(state = CallState.Failed, statusCode = null, error = "SocketTimeoutException"),
+            call(1, path = "/users").copy(state = CallState.Pending, statusCode = null, durationMillis = null),
+        )
+        val rows = assertNotNull(NotificationText.build(calls, 4, null)).rows
+
+        assertEquals(
+            listOf(
+                NotificationRow(4, "200", NotificationRow.Tone.Success, "GET", "/posts/1", "120 ms"),
+                NotificationRow(3, "404", NotificationRow.Tone.Failure, "GET", "/missing", "85 ms"),
+                NotificationRow(2, "Failed", NotificationRow.Tone.Failure, "GET", "/comments", "timeout"),
+                NotificationRow(1, "…", NotificationRow.Tone.Pending, "GET", "/users", "…"),
+            ),
+            rows,
+        )
+    }
+
+    @Test
+    fun statsCountFailuresAndAverageOnlyFinishedCalls() {
+        val calls = listOf(
+            call(3).copy(durationMillis = 100),
+            call(2, code = 500).copy(durationMillis = 2_300),
+            call(1).copy(state = CallState.Pending, statusCode = null, durationMillis = 9_999),
+        )
+        val stats = assertNotNull(NotificationText.build(calls, 1_200, null)?.stats)
+
+        assertEquals(NotificationStats("1,200", 1, "1.2 s"), stats)
+        val pendingOnly = listOf(call(1).copy(state = CallState.Pending, statusCode = null, durationMillis = null))
+        assertEquals("-", NotificationText.build(pendingOnly, 1, null)?.stats?.average)
+    }
+
+    @Test
+    fun countIsNeverBelowTheCallsShown() {
+        val content = assertNotNull(NotificationText.build(listOf(call(1), call(2)), 0, null))
+
+        assertEquals("2 calls", content.title)
     }
 
     @Test

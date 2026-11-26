@@ -5,6 +5,9 @@ interface AiExplainer {
     val modelLabel: String?
 
     suspend fun explain(prompt: String): AiResult
+
+    /** Keeps a key typed inside Tracewell on this device; null removes it. */
+    fun saveKey(key: String?) = Unit
 }
 
 sealed interface AiResult {

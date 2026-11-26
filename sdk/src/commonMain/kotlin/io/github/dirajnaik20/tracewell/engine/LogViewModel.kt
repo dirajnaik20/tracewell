@@ -72,14 +72,42 @@ class LogViewModel internal constructor(
     private val mutableExplanations = MutableStateFlow<Map<String, ExplainState>>(emptyMap())
     val explanations: StateFlow<Map<String, ExplainState>> = mutableExplanations.asStateFlow()
 
-    val modelLabel: String?
-        get() = try {
-            explainer?.modelLabel
+    private val mutableModelLabel = MutableStateFlow(readModelLabel())
+    /** The AI model's short name, or null while no key is set. */
+    val modelLabel: StateFlow<String?> = mutableModelLabel.asStateFlow()
+
+    private fun readModelLabel(): String? = try {
+        explainer?.modelLabel
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    /** Re-reads whether a key is set, for a key the app passed in while Tracewell was in the background. */
+    fun refreshModelLabel() {
+        mutableModelLabel.value = readModelLabel()
+    }
+
+    /**
+     * Keeps a key typed in Tracewell on this phone (blank removes it), then clears any "add a key" or
+     * "key refused" message so the next tap tries again.
+     */
+    fun saveAiKey(key: String) {
+        try {
+            explainer?.saveKey(key.trim().takeIf { it.isNotEmpty() })
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            null
+            return
         }
+        mutableModelLabel.value = readModelLabel()
+        mutableExplanations.update { states ->
+            states.filterValues { state ->
+                !(state is ExplainState.Failed && (state.reason == AiFailure.NotConfigured || state.reason == AiFailure.KeyRefused))
+            }
+        }
+    }
 
     private class ExplanationRequest(val line: LogEvent?) {
         val mutex = Mutex()
@@ -199,7 +227,7 @@ class LogViewModel internal constructor(
         val request = explanationRequests.getOrPut(key) { ExplanationRequest(line) }
         if (request.job?.isActive == true || (!force && explanations.value[key] is ExplainState.Done)) return
         val provider = explainer
-        if (provider == null || modelLabel == null) {
+        if (provider == null || readModelLabel() == null) {
             setExplanation(key, ExplainState.Failed(AiFailure.NotConfigured))
             return
         }

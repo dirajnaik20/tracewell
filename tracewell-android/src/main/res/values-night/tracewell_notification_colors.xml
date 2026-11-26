@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="tracewell_notif_ok_bg">#123F3C</color>
+    <color name="tracewell_notif_ok_fg">#3CD3C6</color>
+    <color name="tracewell_notif_fail_bg">#3A1614</color>
+    <color name="tracewell_notif_fail_fg">#FF453A</color>
+    <color name="tracewell_notif_fail_row">#2A1513</color>
+    <color name="tracewell_notif_pending_bg">#3A3A3C</color>
+    <color name="tracewell_notif_pending_fg">#98989D</color>
+    <color name="tracewell_notif_tile">#2C2C2E</color>
+    <color name="tracewell_notif_primary">#F2F2F2</color>
+    <color name="tracewell_notif_secondary">#98989D</color>
+</resources>

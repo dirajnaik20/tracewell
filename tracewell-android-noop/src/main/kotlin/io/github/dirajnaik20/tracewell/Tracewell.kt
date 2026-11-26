@@ -7,7 +7,7 @@ import android.content.Context
  * Tracewell still compile in release builds and do nothing. Keep this in step with the real `Tracewell`.
  */
 object Tracewell {
-    /** Matches the debug SDK's database, Groq AI and notification options for shared app code. */
+    /** Matches the debug SDK's database, AI and notification options for shared app code. */
     @JvmStatic
     @JvmOverloads
     @Suppress("UNUSED_PARAMETER")
@@ -17,6 +17,7 @@ object Tracewell {
         aiKey: String? = null,
         aiModel: String? = null,
         showNotification: Boolean? = null,
+        aiBaseUrl: String? = null,
     ) = Unit
 
     @JvmStatic

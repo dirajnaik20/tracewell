@@ -24,12 +24,24 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 internal const val DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
-private const val COMPLETIONS_URL = "https://api.groq.com/openai/v1/chat/completions"
+internal const val DEFAULT_AI_BASE_URL = "https://api.groq.com/openai/v1"
 
+/** `<base>/chat/completions`, for Groq by default or any other OpenAI-compatible API. */
+internal fun completionsUrl(baseUrl: String?): String =
+    (baseUrl?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_AI_BASE_URL).trimEnd('/') + "/chat/completions"
+
+/**
+ * Explains crashes through an OpenAI-compatible Chat Completions API: Groq unless [baseUrl] says
+ * otherwise. Groq-only request options are sent only to Groq.
+ */
 internal class GroqExplainer(
     private val key: () -> String?,
     private val model: () -> String?,
+    private val baseUrl: () -> String? = { null },
+    private val storeKey: (String?) -> Unit = {},
 ) : AiExplainer {
+    override fun saveKey(key: String?) = storeKey(key?.trim()?.takeIf { it.isNotEmpty() })
+
     override val modelLabel: String?
         get() = if (key().isNullOrBlank()) null else formatModelLabel(model() ?: DEFAULT_GROQ_MODEL)
 
@@ -39,8 +51,9 @@ internal class GroqExplainer(
             AiResult.Failed(AiFailure.NotConfigured)
         } else {
             withContext(Dispatchers.IO) {
-                val body = buildRequestJson(model() ?: DEFAULT_GROQ_MODEL, AiPrompt.SYSTEM, prompt)
-                request(apiKey, body.toByteArray(Charsets.UTF_8))
+                val url = completionsUrl(baseUrl())
+                val body = buildRequestJson(model() ?: DEFAULT_GROQ_MODEL, AiPrompt.SYSTEM, prompt, isGroq(url))
+                request(url, apiKey, body.toByteArray(Charsets.UTF_8))
             }
         }
     } catch (e: CancellationException) {
@@ -51,13 +64,15 @@ internal class GroqExplainer(
             is UnknownHostException, is ConnectException, is NoRouteToHostException -> AiResult.Failed(AiFailure.NoNetwork)
             is SocketTimeoutException -> AiResult.Failed(AiFailure.Busy)
             is SecurityException -> AiResult.Failed(AiFailure.Other, "The app needs the INTERNET permission.")
+            is IllegalArgumentException, is java.net.MalformedURLException ->
+                AiResult.Failed(AiFailure.Other, "The AI base URL isn't a valid web address.")
             else -> AiResult.Failed(AiFailure.Other)
         }
     }
 
-    private suspend fun request(apiKey: String, body: ByteArray): AiResult =
+    private suspend fun request(url: String, apiKey: String, body: ByteArray): AiResult =
         suspendCancellableCoroutine { continuation ->
-            val connection = URI.create(COMPLETIONS_URL).toURL().openConnection() as HttpURLConnection
+            val connection = URI.create(url).toURL().openConnection() as HttpURLConnection
             try {
                 connection.requestMethod = "POST"
                 connection.instanceFollowRedirects = false
@@ -95,12 +110,14 @@ internal class GroqExplainer(
     }
 }
 
-internal fun buildRequestJson(model: String, system: String, prompt: String): String = buildString {
+internal fun isGroq(url: String): Boolean = URI.create(url).host?.endsWith("groq.com") == true
+
+internal fun buildRequestJson(model: String, system: String, prompt: String, groq: Boolean = true): String = buildString {
     append("{\"model\":${jsonQuote(model)},\"messages\":[")
     append("{\"role\":\"system\",\"content\":${jsonQuote(system)}},")
     append("{\"role\":\"user\",\"content\":${jsonQuote(prompt)}}],")
     append("\"max_completion_tokens\":4096,\"temperature\":0.2")
-    if (model.startsWith("openai/gpt-oss")) {
+    if (groq && model.startsWith("openai/gpt-oss")) {
         append(",\"reasoning_effort\":\"medium\",\"include_reasoning\":false")
     }
     append('}')

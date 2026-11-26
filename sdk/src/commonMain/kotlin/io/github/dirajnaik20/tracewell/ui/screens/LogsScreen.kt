@@ -25,6 +25,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import io.github.dirajnaik20.tracewell.ui.components.TwText
@@ -108,6 +113,7 @@ fun LogsScreen(
     onExplainLine: (LogEvent) -> Unit = {},
     onCancelExplain: (String) -> Unit = {},
     onExplainAgain: (String) -> Unit = {},
+    onSaveAiKey: (String) -> Unit = {},
 ) {
     val colors = Tracewell.colors
     val now = rememberNowMillis()
@@ -177,7 +183,7 @@ fun LogsScreen(
             Section {
                 CrashCard(
                     crash, lines, now.value, onDismissCrash, modelLabel, explanations[key] ?: ExplainState.Idle,
-                    onExplainCrash, { onCancelExplain(key) }, { onExplainAgain(key) },
+                    onExplainCrash, { onCancelExplain(key) }, { onExplainAgain(key) }, onSaveAiKey,
                 )
             }
         }
@@ -211,7 +217,7 @@ fun LogsScreen(
                         val key = group.first.explanationKey()
                         LogRow(
                             group, now.value, explanations[key] ?: ExplainState.Idle,
-                            { onExplainLine(group.first) }, { onCancelExplain(key) }, { onExplainAgain(key) },
+                            { onExplainLine(group.first) }, { onCancelExplain(key) }, { onExplainAgain(key) }, onSaveAiKey,
                         )
                     }
                 }
@@ -314,6 +320,7 @@ private fun CrashCard(
     onExplain: () -> Unit,
     onCancel: () -> Unit,
     onAskAgain: () -> Unit,
+    onSaveKey: (String) -> Unit,
 ) {
     val colors = Tracewell.colors
     val summary = remember(crash) { CrashSummarizer.summarize(crash) }
@@ -329,28 +336,18 @@ private fun CrashCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TwIcon(TwGlyph.Alert, colors.error, size = 32.dp)
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     TwText("Error · ${summary.headline}", style = Tracewell.type.title, color = colors.error)
                     TwText(crash.location, style = Tracewell.type.mono, color = colors.contentSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    TwText("Crashed ${formatAgo(now - crash.timeMillis)}", style = Tracewell.type.caption, color = colors.contentSecondary)
                 }
-                Tag(formatAgo(now - crash.timeMillis), background = colors.errorContainer, foreground = colors.error)
+                Box(
+                    Modifier.heightIn(min = TracewellSpacing.minTouchTarget).pressable(onClickLabel = "Dismiss crash", onClick = onDismiss),
+                    contentAlignment = Alignment.CenterEnd,
+                ) { TwText("Dismiss", style = Tracewell.type.captionStrong, color = colors.error) }
             }
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        TwIcon(TwGlyph.Bulb, colors.accent, size = 16.dp)
-                        TwText("Plain-English Diagnostic", style = Tracewell.type.bodyStrong, color = colors.content)
-                    }
-                    Box(
-                        Modifier.heightIn(min = TracewellSpacing.minTouchTarget).pressable(onClickLabel = "Dismiss crash", onClick = onDismiss),
-                        contentAlignment = Alignment.CenterEnd,
-                    ) { TwText("Dismiss", style = Tracewell.type.captionStrong, color = colors.accent) }
-                }
-                TwText(summary.whatHappened, style = Tracewell.type.body, color = colors.content)
-            }
-            InsetDivider(startInset = 0.dp)
             CrashExplanation(
-                modelLabel, state, now, copied, onExplain, onCancel, onAskAgain,
+                modelLabel, state, now, copied, onExplain, onCancel, onAskAgain, onSaveKey,
                 onCopyPrompt = {
                     val earlier = lines.filter { it.timeMillis <= crash.timeMillis }.takeLast(PromptBuilder.CONTEXT_LINES)
                     clipboard.setText(AnnotatedString(AiPrompt.forCrash(crash, summary, earlier)))
@@ -401,6 +398,7 @@ private fun LogRow(
     onExplain: () -> Unit,
     onCancel: () -> Unit,
     onTryAgain: () -> Unit,
+    onSaveKey: (String) -> Unit,
 ) {
     val colors = Tracewell.colors
     val event = group.first
@@ -426,17 +424,16 @@ private fun LogRow(
             ExplanationLink("Explain", onExplain, Modifier.align(Alignment.End), TwGlyph.Sparkle)
             val reduceMotion = Tracewell.accessibility.reduceMotion
             if (reduceMotion) {
-                if (state != ExplainState.Idle) LogExplanation(state, onCancel, onTryAgain)
+                if (state != ExplainState.Idle) LogExplanation(state, onCancel, onTryAgain, onSaveKey)
             } else {
                 AnimatedVisibility(state != ExplainState.Idle) {
-                    LogExplanation(state, onCancel, onTryAgain)
+                    LogExplanation(state, onCancel, onTryAgain, onSaveKey)
                 }
             }
         }
     }
 }
 
-private const val AI_SETUP = "# local.properties (never commit this file)\nTRACEWELL_AI_KEY=gsk_..."
 
 @Composable
 private fun CrashExplanation(
@@ -447,12 +444,14 @@ private fun CrashExplanation(
     onExplain: () -> Unit,
     onCancel: () -> Unit,
     onAskAgain: () -> Unit,
+    onSaveKey: (String) -> Unit,
     onCopyPrompt: () -> Unit,
 ) {
     val colors = Tracewell.colors
     val clipboard = LocalClipboardManager.current
     val needsSetup = (state == ExplainState.Idle && modelLabel == null) ||
         (state is ExplainState.Failed && state.reason == AiFailure.NotConfigured)
+    val keyRefused = state is ExplainState.Failed && state.reason == AiFailure.KeyRefused
     val copyLabel = if (copied) "Copied" else "Copy for AI"
 
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -466,18 +465,9 @@ private fun CrashExplanation(
             modelLabel?.let { Tag(it) }
         }
         when {
-            needsSetup -> {
-                ExplanationMessage(TwGlyph.Info, colors.info, "Add an AI key to explain crashes here.")
-                ExplanationText(
-                    "Put `TRACEWELL_AI_KEY` in local.properties. Debug builds only.",
-                    style = Tracewell.type.caption.copy(color = colors.contentSecondary),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ActionButton(copyLabel, TwGlyph.Copy, true, Modifier.weight(1f), onCopyPrompt)
-                    ActionButton("Copy setup code", null, false, Modifier.weight(1f)) {
-                        clipboard.setText(AnnotatedString(AI_SETUP))
-                    }
-                }
+            needsSetup || keyRefused -> {
+                AiKeySetup(keyRefused, onSaveKey)
+                ActionButton(copyLabel, TwGlyph.Copy, false, Modifier.fillMaxWidth(), onCopyPrompt)
             }
             state == ExplainState.Idle -> {
                 TwText(
@@ -504,6 +494,45 @@ private fun CrashExplanation(
                 ActionButton(copyLabel, TwGlyph.Copy, false, Modifier.fillMaxWidth(), onCopyPrompt)
             }
         }
+    }
+}
+
+/** Paste a key once on this phone; it is kept in the app's private storage, not in the build. */
+@Composable
+private fun AiKeySetup(refused: Boolean, onSave: (String) -> Unit) {
+    val colors = Tracewell.colors
+    // Plain remember: a half-typed key must not be written into saved instance state.
+    var key by remember { mutableStateOf("") }
+    val save = { if (key.isNotBlank()) onSave(key) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (refused) {
+            ExplanationMessage(TwGlyph.Warning, colors.warning, "The AI key was refused. Paste a new one.")
+        } else {
+            ExplanationMessage(TwGlyph.Info, colors.info, "Add an AI key to explain crashes here.")
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.weight(1f).heightIn(min = TracewellSpacing.minTouchTarget).clip(RoundedCornerShape(10.dp))
+                    .background(colors.tile).padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (key.isEmpty()) TwText("Paste API key", style = Tracewell.type.body, color = colors.contentSecondary)
+                BasicTextField(
+                    value = key, onValueChange = { key = it }, singleLine = true,
+                    textStyle = Tracewell.type.body.copy(color = colors.content),
+                    cursorBrush = SolidColor(colors.accent),
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { save() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            ActionButton("Save", null, true, Modifier, save)
+        }
+        ExplanationText(
+            "Saved on this phone only. Groq keys start with `gsk_`. Teams can set `TRACEWELL_AI_KEY` in local.properties instead.",
+            style = Tracewell.type.caption.copy(color = colors.contentSecondary),
+        )
     }
 }
 
@@ -616,7 +645,7 @@ private fun ExplanationFailure(state: ExplainState.Failed, crash: Boolean, onTry
 }
 
 @Composable
-private fun LogExplanation(state: ExplainState, onCancel: () -> Unit, onTryAgain: () -> Unit) {
+private fun LogExplanation(state: ExplainState, onCancel: () -> Unit, onTryAgain: () -> Unit, onSaveKey: (String) -> Unit) {
     val colors = Tracewell.colors
     Column(
         Modifier.fillMaxWidth().padding(top = 12.dp)
@@ -626,7 +655,11 @@ private fun LogExplanation(state: ExplainState, onCancel: () -> Unit, onTryAgain
             ExplainState.Idle -> Unit
             ExplainState.Thinking -> ExplanationThinking("Reading the log line…", onCancel, compact = true)
             is ExplainState.Done -> LogAnswer(state.answer)
-            is ExplainState.Failed -> ExplanationFailure(state, crash = false, onTryAgain = onTryAgain)
+            is ExplainState.Failed -> if (state.reason == AiFailure.NotConfigured || state.reason == AiFailure.KeyRefused) {
+                AiKeySetup(refused = state.reason == AiFailure.KeyRefused, onSave = onSaveKey)
+            } else {
+                ExplanationFailure(state, crash = false, onTryAgain = onTryAgain)
+            }
         }
     }
 }

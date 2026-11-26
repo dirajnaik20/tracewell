@@ -43,20 +43,36 @@ a response. Until it is added, the Network tab shows the code to paste.
 
 ### Explaining crashes and errors with AI
 
-Create a key under **API Keys** in Groq Console and add it to the project's `local.properties`. [Groq Console](https://console.groq.com/keys)
+Tracewell ships with no AI key: each developer or tester uses their own. Create one under
+**API Keys** in [Groq Console](https://console.groq.com/keys), then either:
 
-```properties
-TRACEWELL_AI_KEY=gsk_...
-```
+- **Paste it in Tracewell.** On the crash card (or under **Explain** on an error line), paste the key and tap
+  **Save**. It is kept in the app's private storage on that phone only, never in the build, and needs no rebuild.
+- **Or set it for the whole team's debug builds** in `local.properties` (never commit this file):
 
-The sample picks it up on the next debug build. In your own app, expose it through a debug-only
-`BuildConfig` field and call `Tracewell.install(context, aiKey = BuildConfig.TRACEWELL_AI_KEY)`.
-The key is built into debug APKs, so only share those builds with people who should have access to the key.
+  ```properties
+  TRACEWELL_AI_KEY=gsk_...
+  ```
+
+  Expose it through a debug-only `BuildConfig` field and call
+  `Tracewell.install(context, aiKey = BuildConfig.TRACEWELL_AI_KEY)` from your `Application.onCreate`, not
+  from an Activity: Tracewell can be opened from its shortcut or notification without your Activity running. A key set this way is built into
+  debug APKs, so only share those builds with people who should have the key.
+
+A key pasted on the phone is used before the one from code. If a key is refused, Tracewell asks for a new one.
 
 When you ask for an explanation, Tracewell sends the crash and stack trace or the selected error
-log line, plus up to 50 preceding log lines, to Groq. It masks recognizable tokens, API keys,
-email addresses and passwords first. The default model is `openai/gpt-oss-120b`. Pass
-`aiModel = "openai/gpt-oss-20b"` to `Tracewell.install` to choose a different model.
+log line, plus up to 50 preceding log lines, to the AI provider. It masks recognizable tokens, API keys,
+email addresses and passwords first. The default model is `openai/gpt-oss-120b` on Groq.
+
+To use another OpenAI-compatible API, pass its base URL and a model it serves:
+
+```kotlin
+Tracewell.install(context, aiBaseUrl = "https://api.openai.com/v1", aiModel = "gpt-4o-mini")
+```
+
+OpenRouter, Together and a local Ollama (`http://10.0.2.2:11434/v1` from the emulator) work the same way.
+A plain `http://` address also needs the app to allow cleartext traffic in debug builds.
 
 ### Seeing API calls in a notification
 

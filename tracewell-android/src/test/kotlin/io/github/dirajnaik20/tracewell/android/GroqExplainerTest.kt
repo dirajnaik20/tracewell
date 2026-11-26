@@ -10,6 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class GroqExplainerTest {
     private val answerText = "LIKELY CAUSE: Empty cart\nWHERE TO LOOK:\nCart.kt:42  total()\nSUGGESTED FIX: Load the cart first."
@@ -100,6 +101,35 @@ class GroqExplainerTest {
         assertEquals("GPT-OSS 20B", explainer.modelLabel)
         model = "llama-3.3-70b-versatile"
         assertEquals("Llama 3.3 70B", explainer.modelLabel)
+    }
+
+    @Test
+    fun baseUrlDefaultsToGroqAndAcceptsOtherOpenAiCompatibleApis() {
+        val groq = "https://api.groq.com/openai/v1/chat/completions"
+        assertEquals(groq, completionsUrl(null))
+        assertEquals(groq, completionsUrl("  "))
+        assertEquals("https://api.openai.com/v1/chat/completions", completionsUrl(" https://api.openai.com/v1/ "))
+        assertEquals("http://10.0.2.2:11434/v1/chat/completions", completionsUrl("http://10.0.2.2:11434/v1"))
+        assertTrue(isGroq(groq))
+        assertFalse(isGroq("https://api.openai.com/v1/chat/completions"))
+    }
+
+    @Test
+    fun groqOnlyOptionsAreNotSentToOtherApis() {
+        val request = fields(parseJson(buildRequestJson("openai/gpt-oss-120b", "System", "Prompt", groq = false)))
+        assertFalse("reasoning_effort" in request)
+        assertFalse("include_reasoning" in request)
+        assertEquals(JsonValue.Str("openai/gpt-oss-120b"), request["model"])
+    }
+
+    @Test
+    fun aKeyTypedOnThePhoneIsTrimmedAndBlankRemovesIt() {
+        val saved = mutableListOf<String?>()
+        val explainer = GroqExplainer(key = { null }, model = { null }, storeKey = { saved += it })
+        explainer.saveKey("  gsk_abc ")
+        explainer.saveKey("   ")
+        explainer.saveKey(null)
+        assertEquals(listOf("gsk_abc", null, null), saved)
     }
 
     private fun fields(value: JsonValue?) = assertIs<JsonValue.Obj>(value).fields.toMap()

@@ -24,15 +24,21 @@ object Tracewell {
     internal var aiModel: String? = null
 
     @Volatile
+    internal var aiBaseUrl: String? = null
+
+    @Volatile
     internal var showNotification: Boolean = true
 
     private val installed = AtomicBoolean(false)
 
     /**
      * Runs automatically at app start. Call again to choose [databaseName] (the default is the
-     * app's largest database), supply a Groq [aiKey], override [aiModel] (default
-     * `openai/gpt-oss-120b`), or change [showNotification] (default `true`). Null options keep
-     * their current values.
+     * app's largest database), supply an [aiKey], override [aiModel] (default
+     * `openai/gpt-oss-120b`), or change [showNotification] (default `true`). [aiBaseUrl] points the
+     * AI at any OpenAI-compatible API, such as `https://api.openai.com/v1` or
+     * `http://10.0.2.2:11434/v1` for Ollama; the default is Groq, `https://api.groq.com/openai/v1`.
+     * A key typed inside Tracewell on the phone is used before [aiKey]. Null options keep their
+     * current values.
      */
     @JvmStatic
     @JvmOverloads
@@ -43,8 +49,10 @@ object Tracewell {
         aiKey: String? = null,
         aiModel: String? = null,
         showNotification: Boolean? = null,
+        aiBaseUrl: String? = null,
     ) {
         if (databaseName != null) this.databaseName = databaseName
+        if (aiBaseUrl != null) this.aiBaseUrl = aiBaseUrl
         if (aiKey != null) this.aiKey = aiKey
         if (aiModel != null) this.aiModel = aiModel
         if (showNotification != null) this.showNotification = showNotification

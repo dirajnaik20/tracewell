@@ -85,6 +85,26 @@ class LogViewModelExplainTest {
     }
 
     @Test
+    fun savingAKeyUpdatesTheLabelAndClearsTheAddAKeyMessage() = runBlocking {
+        val explainer = FakeExplainer(modelLabel = null)
+        withModel(explainer) { model, _ ->
+            val key = line.explanationKey()
+            model.explainLine(line)
+            assertEquals(ExplainState.Failed(AiFailure.NotConfigured), model.explanations.value[key])
+            assertNull(model.modelLabel.value)
+
+            model.saveAiKey("  gsk_test  ")
+            assertEquals("gsk_test", explainer.savedKey)
+            assertEquals("Fake model", model.modelLabel.value)
+            assertFalse(key in model.explanations.value)
+
+            model.saveAiKey("   ")
+            assertNull(explainer.savedKey)
+            assertNull(model.modelLabel.value)
+        }
+    }
+
+    @Test
     fun dismissingTheCrashClearsItsExplanationAndCancelsTheRequest() = runBlocking {
         val explainer = FakeExplainer()
         withModel(explainer) { model, store ->
@@ -150,8 +170,14 @@ class LogViewModelExplainTest {
         override fun clear() { cleared.trySend(Unit) }
     }
 
-    private class FakeExplainer(override val modelLabel: String? = "Fake model") : AiExplainer {
+    private class FakeExplainer(override var modelLabel: String? = "Fake model") : AiExplainer {
+        var savedKey: String? = null
         val prompts = Channel<String>(Channel.UNLIMITED)
+
+        override fun saveKey(key: String?) {
+            savedKey = key
+            modelLabel = key?.let { "Fake model" }
+        }
         val results = Channel<AiResult>(Channel.UNLIMITED)
         val finished = Channel<Unit>(Channel.UNLIMITED)
 

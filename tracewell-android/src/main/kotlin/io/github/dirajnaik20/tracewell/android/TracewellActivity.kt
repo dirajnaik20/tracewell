@@ -33,7 +33,8 @@ internal class TracewellActivity : ComponentActivity() {
             "logs" -> TracewellTab.Logs
             else -> TracewellTab.Data
         }
-        setContent { App(host, initialTab = tab) }
+        val callId = intent.getLongExtra(EXTRA_CALL_ID, -1L).takeIf { it >= 0 && tab == TracewellTab.Network }
+        setContent { App(host, initialTab = tab, initialCallId = callId) }
     }
 
     override fun onResume() {
@@ -79,6 +80,7 @@ internal class TracewellActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_TAB = "io.github.dirajnaik20.tracewell.extra.TAB"
+        const val EXTRA_CALL_ID = "io.github.dirajnaik20.tracewell.extra.CALL_ID"
         private const val PROMPT_DISMISSED = "notification_prompt_dismissed"
     }
 }

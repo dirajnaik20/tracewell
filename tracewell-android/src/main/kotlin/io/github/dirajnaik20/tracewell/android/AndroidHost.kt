@@ -26,8 +26,26 @@ internal fun createHost(context: Context, notifications: NotificationControl? = 
         inspector,
         LogcatSource(),
         NetworkNotifier.crashStore(app),
-        ai = GroqExplainer(key = { Tracewell.aiKey }, model = { Tracewell.aiModel }),
+        ai = aiExplainer(app),
         notifications = notifications,
+    )
+}
+
+private const val SAVED_AI_KEY = "ai_key"
+
+/**
+ * A key typed inside Tracewell is kept in the app's private storage on this phone and used before
+ * the one from code, so each tester can bring their own without a rebuild.
+ */
+private fun aiExplainer(app: Context): GroqExplainer {
+    val preferences by lazy { app.getSharedPreferences("tracewell", Context.MODE_PRIVATE) }
+    return GroqExplainer(
+        key = { preferences.getString(SAVED_AI_KEY, null) ?: Tracewell.aiKey },
+        model = { Tracewell.aiModel },
+        baseUrl = { Tracewell.aiBaseUrl },
+        storeKey = { key ->
+            preferences.edit().apply { if (key == null) remove(SAVED_AI_KEY) else putString(SAVED_AI_KEY, key) }.apply()
+        },
     )
 }
 

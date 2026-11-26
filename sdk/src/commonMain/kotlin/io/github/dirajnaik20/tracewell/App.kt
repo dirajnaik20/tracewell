@@ -39,15 +39,19 @@ import kotlinx.coroutines.launch
 
 /**
  * [host] is what the platform supplies: database, log source and crash store. Platforms with none wired up yet pass nothing
- * and get sample data.
+ * and get sample data. [initialCallId] opens that call's detail on the Network tab, for a tap on a notification row.
  */
 @Composable
-fun App(host: TracewellHost = SampleHost(), initialTab: TracewellTab = TracewellTab.Data) {
+fun App(
+    host: TracewellHost = SampleHost(),
+    initialTab: TracewellTab = TracewellTab.Data,
+    initialCallId: Long? = null,
+) {
     val inspector = host.inspector
     TracewellTheme {
         var tab by rememberSaveable { mutableStateOf(initialTab) }
         var openTable by rememberSaveable { mutableStateOf<String?>(null) }
-        var openCall by rememberSaveable { mutableStateOf<Long?>(null) }
+        var openCall by rememberSaveable { mutableStateOf(initialCallId) }
         val model = viewModel { InspectorViewModel(inspector) }
         val dataState by model.state.collectAsState()
         val changes by model.changes.collectAsState()
@@ -56,6 +60,7 @@ fun App(host: TracewellHost = SampleHost(), initialTab: TracewellTab = Tracewell
         val logLines by logModel.lines.collectAsState()
         val crash by logModel.crash.collectAsState()
         val captureError by logModel.captureError.collectAsState()
+        val aiModelLabel by logModel.modelLabel.collectAsState()
         val logQuery by logModel.query.collectAsState()
         val explanations by logModel.explanations.collectAsState()
         val networkModel = viewModel { NetworkViewModel(host.network) }
@@ -69,6 +74,7 @@ fun App(host: TracewellHost = SampleHost(), initialTab: TracewellTab = Tracewell
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         LaunchedEffect(model, logModel, lifecycle) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                logModel.refreshModelLabel()
                 launch { model.pollForChanges() }
                 launch { model.streaming.collectLatest { on -> if (on) logModel.capture() } }
             }
@@ -114,7 +120,8 @@ fun App(host: TracewellHost = SampleHost(), initialTab: TracewellTab = Tracewell
                         live = live,
                         onClear = logModel::clearLines,
                         onDismissCrash = logModel::dismissCrash,
-                        modelLabel = logModel.modelLabel,
+                        modelLabel = aiModelLabel,
+                        onSaveAiKey = logModel::saveAiKey,
                         explanations = explanations,
                         onExplainCrash = logModel::explainCrash,
                         onExplainLine = logModel::explainLine,

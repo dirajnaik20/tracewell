@@ -8,8 +8,11 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -17,8 +20,11 @@ import io.github.dirajnaik20.tracewell.Tracewell
 import io.github.dirajnaik20.tracewell.capture.AndroidCrashStore
 import io.github.dirajnaik20.tracewell.core.CrashRecord
 import io.github.dirajnaik20.tracewell.engine.CrashStore
+import io.github.dirajnaik20.tracewell.engine.formatCount
 import io.github.dirajnaik20.tracewell.net.NetworkCapture
 import io.github.dirajnaik20.tracewell.net.NotificationContent
+import io.github.dirajnaik20.tracewell.net.NotificationRow
+import io.github.dirajnaik20.tracewell.net.NotificationStats
 import io.github.dirajnaik20.tracewell.net.NotificationText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -152,14 +158,7 @@ internal object NetworkNotifier {
             )
         }
         val forLogs = content.target == NotificationContent.Target.Logs
-        val open = PendingIntent.getActivity(
-            app,
-            0,
-            Intent(app, TracewellActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra(TracewellActivity.EXTRA_TAB, if (forLogs) "logs" else "network"),
-            PENDING_FLAGS,
-        )
+        val open = openIntent(app, if (forLogs) "logs" else "network")
         val clear = PendingIntent.getBroadcast(
             app,
             0,
@@ -183,14 +182,82 @@ internal object NetworkNotifier {
             .setOngoing(false)
             .addAction(0, "Open", open)
             .addAction(0, if (forLogs) "Dismiss" else "Clear", clear)
-        if (content.lines.isNotEmpty()) {
-            val inbox = NotificationCompat.InboxStyle()
-            content.lines.forEach(inbox::addLine)
-            content.summary?.let(inbox::setSummaryText)
-            notification.setStyle(inbox)
+        val stats = content.stats
+        if (stats != null && content.rows.isNotEmpty()) {
+            // Android keeps drawing the header and the buttons; only the body is Tracewell's own layout.
+            notification
+                .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                .setCustomContentView(collapsedView(app, content, stats))
+                .setCustomBigContentView(expandedView(app, content, stats))
         }
         NotificationManagerCompat.from(app).notify(NOTIFICATION_ID, notification.build())
         return true
+    }
+
+    private fun collapsedView(app: Context, content: NotificationContent, stats: NotificationStats): RemoteViews =
+        RemoteViews(app.packageName, R.layout.tracewell_notification_collapsed).apply {
+            setTextViewText(R.id.tw_title_calls, "${stats.calls} calls")
+            if (stats.failed > 0) {
+                setViewVisibility(R.id.tw_title_failed, View.VISIBLE)
+                setTextViewText(R.id.tw_title_failed, " · ${formatCount(stats.failed.toLong())} failed")
+            }
+            setTextViewText(R.id.tw_title_average, " · avg ${stats.average}")
+            addView(R.id.tw_latest, rowView(app, content.rows.first()))
+        }
+
+    private fun expandedView(app: Context, content: NotificationContent, stats: NotificationStats): RemoteViews =
+        RemoteViews(app.packageName, R.layout.tracewell_notification_expanded).apply {
+            setTextViewText(R.id.tw_tile_calls_value, stats.calls)
+            setTextViewText(R.id.tw_tile_average_value, stats.average)
+            val failed = formatCount(stats.failed.toLong())
+            if (stats.failed > 0) {
+                setInt(R.id.tw_tile_failed, "setBackgroundResource", R.drawable.tracewell_notif_tile_fail)
+                setViewVisibility(R.id.tw_tile_failed_value, View.GONE)
+                setViewVisibility(R.id.tw_tile_failed_alert, View.VISIBLE)
+                setTextViewText(R.id.tw_tile_failed_alert, failed)
+            } else {
+                setTextViewText(R.id.tw_tile_failed_value, failed)
+            }
+            // The shade gives a custom body about 250 dp; a crash banner takes the place of one row.
+            val rows = if (content.summary != null) content.rows.take(4) else content.rows
+            rows.forEach { addView(R.id.tw_rows, rowView(app, it)) }
+            content.summary?.let {
+                setViewVisibility(R.id.tw_crash, View.VISIBLE)
+                setTextViewText(R.id.tw_crash, it)
+                setOnClickPendingIntent(R.id.tw_crash, openIntent(app, "logs"))
+            }
+        }
+
+    private fun rowView(app: Context, row: NotificationRow): RemoteViews =
+        RemoteViews(app.packageName, R.layout.tracewell_notification_row).apply {
+            val pill = when (row.tone) {
+                NotificationRow.Tone.Success -> R.id.tw_status_ok
+                NotificationRow.Tone.Failure -> R.id.tw_status_fail
+                NotificationRow.Tone.Pending -> R.id.tw_status_pending
+            }
+            listOf(R.id.tw_status_ok, R.id.tw_status_fail, R.id.tw_status_pending).forEach {
+                setViewVisibility(it, if (it == pill) View.VISIBLE else View.GONE)
+            }
+            setTextViewText(pill, row.status)
+            setTextViewText(R.id.tw_method, row.method)
+            setTextViewText(R.id.tw_path, row.path)
+            setTextViewText(R.id.tw_duration, row.duration)
+            if (row.tone == NotificationRow.Tone.Failure) {
+                setInt(R.id.tw_row, "setBackgroundResource", R.drawable.tracewell_notif_row_fail)
+            }
+            setContentDescription(R.id.tw_row, "${row.status} ${row.method} ${row.path}, ${row.duration}")
+            setOnClickPendingIntent(R.id.tw_row, openIntent(app, "network", callId = row.callId))
+        }
+
+    /** Each call gets its own data URI, so Android keeps one PendingIntent per row instead of merging them. */
+    private fun openIntent(app: Context, tab: String, callId: Long? = null): PendingIntent {
+        val intent = Intent(app, TracewellActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(TracewellActivity.EXTRA_TAB, tab)
+        if (callId != null) {
+            intent.setData(Uri.parse("tracewell://call/$callId")).putExtra(TracewellActivity.EXTRA_CALL_ID, callId)
+        }
+        return PendingIntent.getActivity(app, 0, intent, PENDING_FLAGS)
     }
 }
 

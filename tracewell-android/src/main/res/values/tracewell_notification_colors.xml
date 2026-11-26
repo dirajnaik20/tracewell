@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tracewell's own roles (see TracewellTheme.kt), for the notification. Night values follow the system shade. -->
+<resources>
+    <color name="tracewell_notif_ok_bg">#D5E6E4</color>
+    <color name="tracewell_notif_ok_fg">#005E5F</color>
+    <color name="tracewell_notif_fail_bg">#FFE5E3</color>
+    <color name="tracewell_notif_fail_fg">#D70015</color>
+    <color name="tracewell_notif_fail_row">#FFF3F2</color>
+    <color name="tracewell_notif_pending_bg">#E3E2E7</color>
+    <color name="tracewell_notif_pending_fg">#3E4949</color>
+    <color name="tracewell_notif_tile">#EEEDF3</color>
+    <color name="tracewell_notif_primary">#1A1B1F</color>
+    <color name="tracewell_notif_secondary">#5C6666</color>
+</resources>

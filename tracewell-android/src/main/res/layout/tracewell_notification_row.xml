@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One call: status pill, method, path, time. The root is tappable and opens that call. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/tw_row"
+    android:layout_width="match_parent"
+    android:layout_height="26dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="4dp"
+    android:paddingEnd="6dp">
+
+    <!-- One pill per tone, so colours resolve in the notification shade's own light or dark mode. -->
+    <TextView
+        android:id="@+id/tw_status_ok"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/tracewell_notif_pill_ok"
+        android:fontFamily="monospace"
+        android:gravity="center"
+        android:minWidth="44dp"
+        android:paddingStart="6dp"
+        android:paddingTop="1dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="1dp"
+        android:singleLine="true"
+        android:textColor="@color/tracewell_notif_ok_fg"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:visibility="visible" />
+
+    <TextView
+        android:id="@+id/tw_status_fail"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/tracewell_notif_pill_fail"
+        android:fontFamily="monospace"
+        android:gravity="center"
+        android:minWidth="44dp"
+        android:paddingStart="6dp"
+        android:paddingTop="1dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="1dp"
+        android:singleLine="true"
+        android:textColor="@color/tracewell_notif_fail_fg"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/tw_status_pending"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/tracewell_notif_pill_pending"
+        android:fontFamily="monospace"
+        android:gravity="center"
+        android:minWidth="44dp"
+        android:paddingStart="6dp"
+        android:paddingTop="1dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="1dp"
+        android:singleLine="true"
+        android:textColor="@color/tracewell_notif_pending_fg"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/tw_method"
+        android:layout_width="44dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:fontFamily="monospace"
+        android:singleLine="true"
+        android:textColor="@color/tracewell_notif_secondary"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/tw_path"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:fontFamily="monospace"
+        android:singleLine="true"
+        android:textColor="@color/tracewell_notif_primary"
+        android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/tw_duration"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:singleLine="true"
+        android:textColor="@color/tracewell_notif_secondary"
+        android:textSize="12sp" />
+</LinearLayout>
