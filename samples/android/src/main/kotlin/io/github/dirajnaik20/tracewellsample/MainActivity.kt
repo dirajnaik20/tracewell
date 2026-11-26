@@ -35,7 +35,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * A stand-in for a real app. It owns a database and writes to it, and logs while it does. Tracewell
- * is added in build.gradle.kts and needs no code here; the button just opens it from code too.
+ * starts automatically. The sample supplies an optional debug AI key and adds a button to open it.
  */
 class MainActivity : ComponentActivity() {
     private lateinit var helper: SampleDatabase
@@ -52,6 +52,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+
+        if (BuildConfig.TRACEWELL_AI_KEY.isNotBlank()) {
+            Tracewell.install(this, aiKey = BuildConfig.TRACEWELL_AI_KEY)
+        }
 
         helper = SampleDatabase(this)
         helper.writableDatabase // creates and seeds the database on first launch

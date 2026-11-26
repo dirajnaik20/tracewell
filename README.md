@@ -41,6 +41,29 @@ OkHttpClient.Builder()
 It records method, URL, headers, bodies (up to 1 MB as text; longer ones are cut and marked), status, timing and size, and never changes a request or
 a response. Until it is added, the Network tab shows the code to paste.
 
+### Explaining crashes and errors with AI
+
+Create a key under **API Keys** in Groq Console and add it to the project's `local.properties`. [Groq Console](https://console.groq.com/keys)
+
+```properties
+TRACEWELL_AI_KEY=gsk_...
+```
+
+The sample picks it up on the next debug build. In your own app, expose it through a debug-only
+`BuildConfig` field and call `Tracewell.install(context, aiKey = BuildConfig.TRACEWELL_AI_KEY)`.
+The key is built into debug APKs, so only share those builds with people who should have access to the key.
+
+When you ask for an explanation, Tracewell sends the crash and stack trace or the selected error
+log line, plus up to 50 preceding log lines, to Groq. It masks recognizable tokens, API keys,
+email addresses and passwords first. The default model is `openai/gpt-oss-120b`. Pass
+`aiModel = "openai/gpt-oss-20b"` to `Tracewell.install` to choose a different model.
+
+### Seeing API calls in a notification
+
+Tracewell can show a silent notification with the call count, failures, up to five recent calls
+and any saved crash. On Android 13 and newer, choose **Turn on** in the Network tab to grant
+notification permission. Call `Tracewell.install(context, showNotification = false)` to turn it off.
+
 ### Using it in another app on this machine
 
 Publish to your local Maven folder (`~/.m2`) once, and again after any change to Tracewell:

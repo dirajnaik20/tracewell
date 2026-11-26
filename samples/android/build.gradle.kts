@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 import java.util.zip.ZipFile
 
 plugins {
@@ -26,6 +27,21 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
 }
 
+private fun javaStringLiteral(value: String): String = buildString {
+    append('"')
+    for (character in value) {
+        when {
+            character == '"' || character == '\\' -> append('\\').append(character)
+            character < ' ' || character == '\u007f' -> {
+                append('\\').append(character.code.toString(8).padStart(3, '0'))
+            }
+            character > '~' -> append("\\u").append(character.code.toString(16).padStart(4, '0'))
+            else -> append(character)
+        }
+    }
+    append('"')
+}
+
 android {
     namespace = "io.github.dirajnaik20.tracewellsample"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -43,7 +59,17 @@ android {
         }
     }
     buildTypes {
+        debug {
+            val localProperties = rootProject.file("local.properties")
+            val properties = Properties()
+            if (localProperties.isFile) {
+                localProperties.inputStream().use { properties.load(it) }
+            }
+            val aiKey = properties.getProperty("TRACEWELL_AI_KEY", "")
+            buildConfigField("String", "TRACEWELL_AI_KEY", javaStringLiteral(aiKey))
+        }
         release {
+            buildConfigField("String", "TRACEWELL_AI_KEY", javaStringLiteral(""))
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -56,6 +82,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
     buildFeatures {
+        buildConfig = true
         compose = true
     }
 }
