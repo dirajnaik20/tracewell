@@ -6,7 +6,7 @@ data class TableContext(
     val rows: List<Map<String, String>>,
 )
 
-/** Builds the "Copy for AI" prompt as Markdown. No model involved; it is a template. */
+/** Formats debugging prompts as Markdown. */
 object PromptBuilder {
     const val CONTEXT_LINES = 50
     const val MASK = "••••"
@@ -36,11 +36,7 @@ object PromptBuilder {
         crash.stackTrace.forEach(::appendLine)
         appendLine("```")
         appendLine()
-        val lines = logsAround.takeLast(CONTEXT_LINES)
-        appendLine("## Last ${lines.size} log lines")
-        appendLine("```")
-        lines.forEach { appendLine("${it.level.word} [${it.tag}] ${it.message}") }
-        appendLine("```")
+        appendLogContext(logsAround)
         if (table != null) {
             appendLine()
             appendLine("## Table `${table.name}`")
@@ -54,5 +50,28 @@ object PromptBuilder {
                 } + " |")
             }
         }
+    }
+
+    fun buildForLine(event: LogEvent, logsAround: List<LogEvent>): String = buildString {
+        appendLine("# Debugging request")
+        appendLine()
+        appendLine("## Error log line")
+        appendLine("```")
+        appendLogLine(event)
+        appendLine("```")
+        appendLine()
+        appendLogContext(logsAround)
+    }
+
+    private fun StringBuilder.appendLogContext(logsAround: List<LogEvent>) {
+        val lines = logsAround.takeLast(CONTEXT_LINES)
+        appendLine("## Last ${lines.size} log lines")
+        appendLine("```")
+        lines.forEach { appendLogLine(it) }
+        appendLine("```")
+    }
+
+    private fun StringBuilder.appendLogLine(event: LogEvent) {
+        appendLine("${event.level.word} [${event.tag}] ${event.message}")
     }
 }

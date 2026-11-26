@@ -1,10 +1,12 @@
 package io.github.dirajnaik20.tracewell.engine
 
+import io.github.dirajnaik20.tracewell.core.AiExplainer
 import io.github.dirajnaik20.tracewell.core.CrashRecord
 import io.github.dirajnaik20.tracewell.core.LogEvent
 import io.github.dirajnaik20.tracewell.net.NetworkCapture
 import io.github.dirajnaik20.tracewell.net.NetworkStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 /** Supplies log lines from the platform. Everything after this (filters, collapsing) is shared. */
 interface LogSource {
@@ -22,6 +24,14 @@ interface CrashStore {
     fun clear()
 }
 
+/** Lets the Network tab ask for notification permission and open platform settings. */
+interface NotificationControl {
+    val needsPrompt: StateFlow<Boolean>
+    fun request()
+    fun dismissPrompt()
+    fun openSettings()
+}
+
 /** Everything Tracewell needs from the host app's platform. */
 class TracewellHost(
     val inspector: DatabaseInspector,
@@ -29,4 +39,6 @@ class TracewellHost(
     val crashes: CrashStore,
     /** The API calls captured by the Tracewell OkHttp interceptor. */
     val network: NetworkStore = NetworkCapture.store,
+    val ai: AiExplainer? = null,
+    val notifications: NotificationControl? = null,
 )

@@ -16,21 +16,49 @@ object Tracewell {
     @Volatile
     internal var databaseName: String? = null
 
+    @Volatile
+    internal var aiKey: String? = null
+
+    @Volatile
+    internal var aiModel: String? = null
+
+    @Volatile
+    internal var showNotification: Boolean = true
+
     private val installed = AtomicBoolean(false)
 
     /**
-     * Starts the crash hook and adds the launcher shortcut. Runs automatically at app start, so
-     * call it yourself only to choose [databaseName]; without one, Tracewell uses the app's
-     * largest database.
+     * Runs automatically at app start. Call again to choose [databaseName] (the default is the
+     * app's largest database), supply a Groq [aiKey], override [aiModel] (default
+     * `openai/gpt-oss-120b`), or change [showNotification] (default `true`). Null options keep
+     * their current values.
      */
     @JvmStatic
     @JvmOverloads
-    fun install(context: Context, databaseName: String? = null) {
+    fun install(
+        context: Context,
+        databaseName: String? = null,
+        aiKey: String? = null,
+        aiModel: String? = null,
+        showNotification: Boolean? = null,
+    ) {
         if (databaseName != null) this.databaseName = databaseName
+        if (aiKey != null) this.aiKey = aiKey
+        if (aiModel != null) this.aiModel = aiModel
+        if (showNotification != null) this.showNotification = showNotification
         if (!installed.compareAndSet(false, true)) return
         val app = context.applicationContext
         AndroidCrashStore(app).install()
         pushLauncherShortcut(app)
+    }
+
+    // Preserve calls compiled against the old Kotlin default-argument method.
+    @JvmStatic
+    @JvmSynthetic
+    @Deprecated("Binary compatibility bridge", level = DeprecationLevel.HIDDEN)
+    @Suppress("UNUSED_PARAMETER")
+    fun `install$default`(context: Context, databaseName: String?, mask: Int, marker: Any?) {
+        install(context, databaseName = databaseName.takeUnless { mask and 2 != 0 })
     }
 
     /** Opens Tracewell in its own task, so it shows as a separate card in Recents. */

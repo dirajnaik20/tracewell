@@ -17,6 +17,28 @@ fun parseJson(text: String): JsonValue? = try {
     null
 }
 
+/** Encodes [s] as a JSON string literal, including the surrounding quotes. */
+fun jsonQuote(s: String): String = buildString {
+    append('"')
+    for (character in s) {
+        when (character) {
+            '"' -> append("\\\"")
+            '\\' -> append("\\\\")
+            '\b' -> append("\\b")
+            '\u000C' -> append("\\f")
+            '\n' -> append("\\n")
+            '\r' -> append("\\r")
+            '\t' -> append("\\t")
+            in '\u0000'..'\u001F', '\u2028', '\u2029' -> {
+                append("\\u")
+                append(character.code.toString(16).padStart(4, '0'))
+            }
+            else -> append(character)
+        }
+    }
+    append('"')
+}
+
 private class JsonReader(val src: String) {
     var pos = 0
 

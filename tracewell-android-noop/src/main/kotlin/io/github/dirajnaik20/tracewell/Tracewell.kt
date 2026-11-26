@@ -7,10 +7,23 @@ import android.content.Context
  * Tracewell still compile in release builds and do nothing. Keep this in step with the real `Tracewell`.
  */
 object Tracewell {
+    /** Matches the debug SDK's database, Groq AI and notification options for shared app code. */
     @JvmStatic
     @JvmOverloads
     @Suppress("UNUSED_PARAMETER")
-    fun install(context: Context, databaseName: String? = null) = Unit
+    fun install(
+        context: Context,
+        databaseName: String? = null,
+        aiKey: String? = null,
+        aiModel: String? = null,
+        showNotification: Boolean? = null,
+    ) = Unit
+
+    @JvmStatic
+    @JvmSynthetic
+    @Deprecated("Binary compatibility bridge", level = DeprecationLevel.HIDDEN)
+    @Suppress("UNUSED_PARAMETER")
+    fun `install$default`(context: Context, databaseName: String?, mask: Int, marker: Any?) = Unit
 
     @JvmStatic
     @Suppress("UNUSED_PARAMETER")
