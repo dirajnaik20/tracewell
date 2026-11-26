@@ -3,7 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 plugins {
     alias(libs.plugins.androidLibrary)
-    `maven-publish`
+    alias(libs.plugins.mavenPublish)
 }
 
 kotlin {
@@ -35,19 +35,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-    publishing {
-        singleVariant("release") { withSourcesJar() }
-    }
 }
 
 // Deliberately no dependencies: a release build must pick up nothing from Tracewell but this one class.
-
-// What `publishToMavenLocal` puts in ~/.m2 for other apps on this machine.
-publishing {
-    publications {
-        register<MavenPublication>("release") {
-            artifactId = project.name
-            afterEvaluate { from(components["release"]) }
-        }
-    }
-}

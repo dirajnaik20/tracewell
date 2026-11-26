@@ -3,7 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 plugins {
     alias(libs.plugins.androidLibrary)
-    `maven-publish`
+    alias(libs.plugins.mavenPublish)
     alias(libs.plugins.composeCompiler)
 }
 
@@ -31,9 +31,6 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-    publishing {
-        singleVariant("release") { withSourcesJar() }
-    }
     buildFeatures {
         compose = true
     }
@@ -48,14 +45,4 @@ dependencies {
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlin.testJunit)
     testImplementation(libs.junit)
-}
-
-// What `publishToMavenLocal` puts in ~/.m2 for other apps on this machine.
-publishing {
-    publications {
-        register<MavenPublication>("release") {
-            artifactId = project.name
-            afterEvaluate { from(components["release"]) }
-        }
-    }
 }

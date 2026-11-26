@@ -7,9 +7,10 @@ plugins {
     alias(libs.plugins.composeMultiplatform) apply false
     alias(libs.plugins.composeCompiler) apply false
     alias(libs.plugins.kotlinMultiplatform) apply false
+    alias(libs.plugins.mavenPublish) apply false
 }
 
 allprojects {
-    group = providers.gradleProperty("tracewell.group").get()
-    version = providers.gradleProperty("tracewell.version").get()
+    group = providers.gradleProperty("GROUP").get()
+    version = providers.gradleProperty("VERSION_NAME").get()
 }

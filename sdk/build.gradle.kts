@@ -5,7 +5,7 @@ plugins {
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
-    `maven-publish`
+    alias(libs.plugins.mavenPublish)
 }
 
 kotlin {
@@ -13,13 +13,20 @@ kotlin {
     // module declared the Kotlin library this repo builds with (2.2), an app on Kotlin 2.0 would be pushed onto a
     // library it cannot read. Declaring the oldest supported one lets the libraries below (2.1) set the ceiling.
     coreLibrariesVersion = "2.0.21"
-    listOf(
-        iosArm64(),
-        iosSimulatorArm64()
-    ).forEach { iosTarget ->
-        iosTarget.binaries.framework {
-            baseName = "Shared"
-            isStatic = true
+    // iOS only shows sample data so far, so it is built only when asked for and never published: Xcode's build
+    // sets SDK_NAME, and `-Ptracewell.ios=true` turns it on from the command line.
+    val buildIos = providers.gradleProperty("tracewell.ios").map(String::toBoolean)
+        .orElse(providers.environmentVariable("SDK_NAME").map { true })
+        .getOrElse(false)
+    if (buildIos) {
+        listOf(
+            iosArm64(),
+            iosSimulatorArm64()
+        ).forEach { iosTarget ->
+            iosTarget.binaries.framework {
+                baseName = "Shared"
+                isStatic = true
+            }
         }
     }
     android {

@@ -3,7 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 plugins {
     alias(libs.plugins.androidLibrary)
-    `maven-publish`
+    alias(libs.plugins.mavenPublish)
 }
 
 kotlin {
@@ -30,21 +30,9 @@ android {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
-    publishing {
-        singleVariant("release") { withSourcesJar() }
-    }
 }
 
 dependencies {
     // OkHttp comes from the host app. Nothing from Tracewell is pulled in: a release build must hold only this one class.
     compileOnly(libs.okhttp)
-}
-
-publishing {
-    publications {
-        register<MavenPublication>("release") {
-            artifactId = project.name
-            afterEvaluate { from(components["release"]) }
-        }
-    }
 }

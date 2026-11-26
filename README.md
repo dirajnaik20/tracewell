@@ -1,38 +1,37 @@
-This is a Kotlin Multiplatform project targeting Android, iOS.
+# Tracewell
 
-* [/iosApp](./iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
-  you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
+A debug-only inspector that lives inside your Android app. Open it from a launcher shortcut or a notification and
+see, while the app runs:
 
-* [/sdk](./sdk/src) holds the screens and the data engine, written once for every platform.
-  - [commonMain](./sdk/src/commonMain/kotlin) is the shared code: theme, screens, database reading, change detection, log and crash logic.
-  - [androidMain](./sdk/src/androidMain/kotlin) and [iosMain](./sdk/src/iosMain/kotlin) hold what differs per platform, such as log capture and the crash hook.
+- **Data:** the app's database tables, with rows that just changed highlighted
+- **Network:** every API call, with headers, bodies, timing and failures explained in plain words
+- **Logs:** the app's own log lines and crashes, with an optional AI explanation of what went wrong
 
-* [/tracewell-android](./tracewell-android) is the Android SDK that host apps add as `debugImplementation`.
-  It starts itself, adds a "Tracewell" launcher shortcut, and opens Tracewell in its own task.
-* [/tracewell-android-noop](./tracewell-android-noop) has the same public API with empty bodies, for `releaseImplementation`,
-  so a release build contains no Tracewell code.
-* [/tracewell-okhttp](./tracewell-okhttp) is an OkHttp interceptor that records the app's API calls for the Network tab, and
-  [/tracewell-okhttp-noop](./tracewell-okhttp-noop) is its empty twin for builds without Tracewell.
-* [/samples/android](./samples/android) is a small host app that uses all of them, and checks the release build.
+It goes in debug builds only. A no-op twin keeps release builds free of any Tracewell code.
 
-### Using it in an Android app
+## Install
+
+Tracewell is on Maven Central. In `app/build.gradle.kts`:
 
 ```kotlin
-debugImplementation(project(":tracewell-android"))
-releaseImplementation(project(":tracewell-android-noop"))
+dependencies {
+    debugImplementation("io.github.dirajnaik20:tracewell-android:0.1.0")
+    releaseImplementation("io.github.dirajnaik20:tracewell-android-noop:0.1.0")   // only needed if your code calls Tracewell
+}
 ```
 
-No code is needed: Tracewell finds the app's database and adds a launcher shortcut. `Tracewell.open(context)` opens it
-from code, and `Tracewell.install(context, databaseName = "app.db")` picks a specific database.
+No code is needed: Tracewell starts itself, finds the app's database and adds a "Tracewell" launcher shortcut.
+`Tracewell.open(context)` opens it from code, and `Tracewell.install(context, databaseName = "app.db")` picks a
+specific database.
 
-### Seeing API calls (the Network tab)
+## Seeing API calls (the Network tab)
 
 The Network tab needs one line, because OkHttp has no global hook. Add the interceptor where the app builds its
 `OkHttpClient`, in debug builds only, before any interceptor that encrypts or compresses bodies:
 
 ```kotlin
-debugImplementation("dev.tracewell:tracewell-okhttp:0.1.0")
-releaseImplementation("dev.tracewell:tracewell-okhttp-noop:0.1.0")   // and the same for every other non-debug build type
+debugImplementation("io.github.dirajnaik20:tracewell-okhttp:0.1.0")
+releaseImplementation("io.github.dirajnaik20:tracewell-okhttp-noop:0.1.0")   // and the same for every other non-debug build type
 
 OkHttpClient.Builder()
     .apply { TracewellInterceptor().takeIf { BuildConfig.DEBUG }?.let { addInterceptor(it) } }
@@ -41,7 +40,7 @@ OkHttpClient.Builder()
 It records method, URL, headers, bodies (up to 1 MB as text; longer ones are cut and marked), status, timing and size, and never changes a request or
 a response. Until it is added, the Network tab shows the code to paste.
 
-### Explaining crashes and errors with AI
+## Explaining crashes and errors with AI
 
 Tracewell ships with no AI key: each developer or tester uses their own. Create one under
 **API Keys** in [Groq Console](https://console.groq.com/keys), then either:
@@ -74,36 +73,14 @@ Tracewell.install(context, aiBaseUrl = "https://api.openai.com/v1", aiModel = "g
 OpenRouter, Together and a local Ollama (`http://10.0.2.2:11434/v1` from the emulator) work the same way.
 A plain `http://` address also needs the app to allow cleartext traffic in debug builds.
 
-### Seeing API calls in a notification
+## Seeing API calls in a notification
 
 Tracewell can show a silent notification with the call count, failures, up to five recent calls
 and any saved crash. On Android 13 and newer, choose **Turn on** in the Network tab to grant
 notification permission. Call `Tracewell.install(context, showNotification = false)` to turn it off.
 
-### Using it in another app on this machine
+## Requirements
 
-Publish to your local Maven folder (`~/.m2`) once, and again after any change to Tracewell:
-
-```
-./gradlew publishToMavenLocal
-```
-
-Then, in the other app, allow local Maven in `settings.gradle` (inside `dependencyResolutionManagement { repositories { ... } }`):
-
-```
-mavenLocal()
-```
-
-and add the two lines to `app/build.gradle`:
-
-```
-debugImplementation("dev.tracewell:tracewell-android:0.1.0")
-releaseImplementation("dev.tracewell:tracewell-android-noop:0.1.0")   // optional: only needed if code calls Tracewell
-```
-
-The group name `dev.tracewell` and the version are placeholders; both live in [gradle.properties](./gradle.properties).
-
-What the other app needs to match:
 - **compileSdk 35 or newer, and minSdk 24 or newer.** The SDK is pinned to Compose Multiplatform 1.8.2 (Compose 1.8), AndroidX activity 1.10, core 1.16 and lifecycle 2.9, which all fit `compileSdk 35`. The no-op artifact has no `compileSdk` requirement.
 - **Android Gradle Plugin 8.10 or newer.** Tested with AGP 8.10.1 on Gradle 8.11.1.
 - **Kotlin 2.0 or newer** if the app calls `Tracewell` from Kotlin: the public classes are written with Kotlin 2.0 metadata. The rest of the SDK is built with Kotlin 2.2 but is only read at run time.
@@ -115,18 +92,51 @@ What the other app needs to match:
 The versions behind these requirements are in [gradle/libs.versions.toml](./gradle/libs.versions.toml). To see why a library
 version was chosen, look for `minCompileSdk` in its `aar-metadata.properties`.
 
-### Running the apps
+## Project layout
+
+- [/tracewell-android](./tracewell-android): the Android library apps add as `debugImplementation`. It starts itself,
+  adds the launcher shortcut, and opens Tracewell in its own task.
+- [/tracewell-android-noop](./tracewell-android-noop): the same public API with empty bodies, for `releaseImplementation`.
+- [/tracewell-okhttp](./tracewell-okhttp) and [/tracewell-okhttp-noop](./tracewell-okhttp-noop): the OkHttp interceptor
+  for the Network tab and its empty twin.
+- [/sdk](./sdk/src): the screens and data engine, published as `tracewell-core`. It is written with Compose
+  Multiplatform; [commonMain](./sdk/src/commonMain/kotlin) is shared, and [androidMain](./sdk/src/androidMain/kotlin)
+  holds log capture and the crash hook. The [iOS](./sdk/src/iosMain/kotlin) side only shows sample data so far and is not published.
+- [/samples/android](./samples/android): a small app that uses all of them and checks the release build.
+
+## Building from source
+
+Try your changes in another app on this machine by publishing to your local Maven folder (`~/.m2`):
+
+```
+./gradlew publishToMavenLocal
+```
+
+Add `mavenLocal()` to the other app's repositories in `settings.gradle.kts`, and use the coordinates from [Install](#install).
 
 - Android sample app: `./gradlew :samples:android:installDebug`
-- iOS app: open the [/iosApp](./iosApp) directory in Xcode and run it from there.
-
-### Running tests
-
 - Shared logic and SDK on the JVM: `./gradlew :sdk:testAndroidHostTest :tracewell-android:testDebugUnitTest`
 - On a connected Android device (real SQLite and logcat): `./gradlew :sdk:connectedAndroidDeviceTest`
 - Release build contains no Tracewell code: `./gradlew :samples:android:verifyReleaseHasNoTracewell`
-- iOS tests: `./gradlew :sdk:iosSimulatorArm64Test`
+- iOS, which is built only when asked for: `./gradlew :sdk:iosSimulatorArm64Test -Ptracewell.ios=true`, or open
+  [/iosApp](./iosApp) in Xcode.
 
----
+Publishing a release to Maven Central is described in [RELEASING.md](./RELEASING.md).
 
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
+## License
+
+```
+Copyright 2026 Diraj Naik
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
