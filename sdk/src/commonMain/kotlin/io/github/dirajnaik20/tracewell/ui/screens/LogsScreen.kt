@@ -1,13 +1,20 @@
 package io.github.dirajnaik20.tracewell.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
@@ -18,6 +25,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import io.github.dirajnaik20.tracewell.ui.components.TwText
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -25,20 +34,31 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.dirajnaik20.tracewell.core.CrashRecord
 import io.github.dirajnaik20.tracewell.core.CrashSummarizer
+import io.github.dirajnaik20.tracewell.core.AiFailure
+import io.github.dirajnaik20.tracewell.core.AiPrompt
+import io.github.dirajnaik20.tracewell.core.AiResult
 import io.github.dirajnaik20.tracewell.core.LogCollapser
 import io.github.dirajnaik20.tracewell.core.LogEvent
 import io.github.dirajnaik20.tracewell.core.LogFilter
@@ -48,6 +68,8 @@ import io.github.dirajnaik20.tracewell.core.LogQuery
 import io.github.dirajnaik20.tracewell.core.TagStat
 import io.github.dirajnaik20.tracewell.core.tagStats
 import io.github.dirajnaik20.tracewell.core.PromptBuilder
+import io.github.dirajnaik20.tracewell.engine.ExplainState
+import io.github.dirajnaik20.tracewell.engine.explanationKey
 import io.github.dirajnaik20.tracewell.engine.formatAgo
 import io.github.dirajnaik20.tracewell.engine.formatCount
 import io.github.dirajnaik20.tracewell.ui.components.CardRow
@@ -63,6 +85,7 @@ import io.github.dirajnaik20.tracewell.ui.components.TwSegmented
 import io.github.dirajnaik20.tracewell.ui.components.pressable
 import io.github.dirajnaik20.tracewell.ui.theme.Tracewell
 import io.github.dirajnaik20.tracewell.ui.theme.TracewellSpacing
+import kotlin.math.abs
 
 /** The list is drawn eagerly, so only the newest rows are shown; the buffer keeps the rest. */
 private const val MAX_ROWS = 200
@@ -79,6 +102,12 @@ fun LogsScreen(
     onClear: () -> Unit,
     onDismissCrash: () -> Unit,
     modifier: Modifier = Modifier,
+    modelLabel: String? = null,
+    explanations: Map<String, ExplainState> = emptyMap(),
+    onExplainCrash: () -> Unit = {},
+    onExplainLine: (LogEvent) -> Unit = {},
+    onCancelExplain: (String) -> Unit = {},
+    onExplainAgain: (String) -> Unit = {},
 ) {
     val colors = Tracewell.colors
     val now = rememberNowMillis()
@@ -143,7 +172,15 @@ fun LogsScreen(
                 Section { HiddenLinesNotice(hiddenByLevel, query.level, onShowAll = { onQueryChange { it.copy(level = LogFilter.All) } }) }
             }
         }
-        if (crash != null) item { Section { CrashCard(crash, lines, now.value, onDismissCrash) } }
+        if (crash != null) item(key = crash.explanationKey()) {
+            val key = crash.explanationKey()
+            Section {
+                CrashCard(
+                    crash, lines, now.value, onDismissCrash, modelLabel, explanations[key] ?: ExplainState.Idle,
+                    onExplainCrash, { onCancelExplain(key) }, { onExplainAgain(key) },
+                )
+            }
+        }
         item {
             Section { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -170,7 +207,12 @@ fun LogsScreen(
                 CardRow(index, rows.size) {
                     Column {
                         if (index > 0) InsetDivider(startInset = 12.dp)
-                        LogRow(rows[index], now.value)
+                        val group = rows[index]
+                        val key = group.first.explanationKey()
+                        LogRow(
+                            group, now.value, explanations[key] ?: ExplainState.Idle,
+                            { onExplainLine(group.first) }, { onCancelExplain(key) }, { onExplainAgain(key) },
+                        )
                     }
                 }
             }
@@ -262,7 +304,17 @@ private fun HiddenLinesNotice(hidden: Int, filter: LogFilter, onShowAll: () -> U
 }
 
 @Composable
-private fun CrashCard(crash: CrashRecord, lines: List<LogEvent>, now: Long, onDismiss: () -> Unit) {
+private fun CrashCard(
+    crash: CrashRecord,
+    lines: List<LogEvent>,
+    now: Long,
+    onDismiss: () -> Unit,
+    modelLabel: String?,
+    state: ExplainState,
+    onExplain: () -> Unit,
+    onCancel: () -> Unit,
+    onAskAgain: () -> Unit,
+) {
     val colors = Tracewell.colors
     val summary = remember(crash) { CrashSummarizer.summarize(crash) }
     val clipboard = LocalClipboardManager.current
@@ -295,19 +347,16 @@ private fun CrashCard(crash: CrashRecord, lines: List<LogEvent>, now: Long, onDi
                     ) { TwText("Dismiss", style = Tracewell.type.captionStrong, color = colors.accent) }
                 }
                 TwText(summary.whatHappened, style = Tracewell.type.body, color = colors.content)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ActionButton(
-                        if (copied) "Copied" else "Copy for AI", TwGlyph.Copy, primary = true, modifier = Modifier.weight(1f),
-                    ) {
-                        clipboard.setText(AnnotatedString(PromptBuilder.build(crash, summary, lines)))
-                        copied = true
-                    }
-                }
-                TwText(
-                    "Prompts formatted with the last ${PromptBuilder.CONTEXT_LINES} log lines",
-                    Modifier.fillMaxWidth(), style = Tracewell.type.caption, color = colors.contentSecondary,
-                )
             }
+            InsetDivider(startInset = 0.dp)
+            CrashExplanation(
+                modelLabel, state, now, copied, onExplain, onCancel, onAskAgain,
+                onCopyPrompt = {
+                    val earlier = lines.filter { it.timeMillis <= crash.timeMillis }.takeLast(PromptBuilder.CONTEXT_LINES)
+                    clipboard.setText(AnnotatedString(AiPrompt.forCrash(crash, summary, earlier)))
+                    copied = true
+                },
+            )
             InsetDivider(startInset = 0.dp)
             Row(
                 Modifier.fillMaxWidth().heightIn(min = TracewellSpacing.minTouchTarget)
@@ -329,7 +378,7 @@ private fun CrashCard(crash: CrashRecord, lines: List<LogEvent>, now: Long, onDi
 }
 
 @Composable
-private fun ActionButton(label: String, glyph: TwGlyph, primary: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun ActionButton(label: String, glyph: TwGlyph?, primary: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = Tracewell.colors
     val background = if (primary) colors.accent else colors.tile
     val foreground = if (primary) colors.onAccent else colors.content
@@ -339,13 +388,20 @@ private fun ActionButton(label: String, glyph: TwGlyph, primary: Boolean, modifi
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TwIcon(glyph, foreground, size = 16.dp)
+        glyph?.let { TwIcon(it, foreground, size = 16.dp) }
         TwText(label, style = Tracewell.type.bodyStrong, color = foreground)
     }
 }
 
 @Composable
-private fun LogRow(group: LogGroup, now: Long) {
+private fun LogRow(
+    group: LogGroup,
+    now: Long,
+    state: ExplainState,
+    onExplain: () -> Unit,
+    onCancel: () -> Unit,
+    onTryAgain: () -> Unit,
+) {
     val colors = Tracewell.colors
     val event = group.first
     val (glyph, tone) = when (event.level) {
@@ -353,15 +409,302 @@ private fun LogRow(group: LogGroup, now: Long) {
         LogLevel.Error, LogLevel.Fatal -> TwGlyph.Alert to colors.error
         else -> TwGlyph.Info to colors.info
     }
-    Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        TwIcon(glyph, tone, size = 22.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                TwText("${event.level.word} [${event.tag}]", style = Tracewell.type.monoStrong, color = tone, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (group.count > 1) Tag("×${group.count}", style = Tracewell.type.mono)
+    val explainable = event.level == LogLevel.Error || event.level == LogLevel.Fatal
+    Column(Modifier.fillMaxWidth().padding(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            TwIcon(glyph, tone, size = 22.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TwText("${event.level.word} [${event.tag}]", style = Tracewell.type.monoStrong, color = tone, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (group.count > 1) Tag("×${group.count}", style = Tracewell.type.mono)
+                }
+                TwText(event.message, style = Tracewell.type.mono, color = colors.content, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
-            TwText(event.message, style = Tracewell.type.mono, color = colors.content, maxLines = 6, overflow = TextOverflow.Ellipsis)
+            TwText(formatAgo(now - group.lastTimeMillis), style = Tracewell.type.caption, color = colors.contentSecondary)
         }
-        TwText(formatAgo(now - group.lastTimeMillis), style = Tracewell.type.caption, color = colors.contentSecondary)
+        if (explainable) {
+            ExplanationLink("Explain", onExplain, Modifier.align(Alignment.End), TwGlyph.Sparkle)
+            val reduceMotion = Tracewell.accessibility.reduceMotion
+            if (reduceMotion) {
+                if (state != ExplainState.Idle) LogExplanation(state, onCancel, onTryAgain)
+            } else {
+                AnimatedVisibility(state != ExplainState.Idle) {
+                    LogExplanation(state, onCancel, onTryAgain)
+                }
+            }
+        }
     }
 }
+
+private const val AI_SETUP = "# local.properties (never commit this file)\nTRACEWELL_AI_KEY=gsk_..."
+
+@Composable
+private fun CrashExplanation(
+    modelLabel: String?,
+    state: ExplainState,
+    now: Long,
+    copied: Boolean,
+    onExplain: () -> Unit,
+    onCancel: () -> Unit,
+    onAskAgain: () -> Unit,
+    onCopyPrompt: () -> Unit,
+) {
+    val colors = Tracewell.colors
+    val clipboard = LocalClipboardManager.current
+    val needsSetup = (state == ExplainState.Idle && modelLabel == null) ||
+        (state is ExplainState.Failed && state.reason == AiFailure.NotConfigured)
+    val copyLabel = if (copied) "Copied" else "Copy for AI"
+
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TwIcon(TwGlyph.Sparkle, colors.accent, size = 16.dp)
+            TwText("AI Explanation", Modifier.weight(1f), style = Tracewell.type.bodyStrong)
+            modelLabel?.let { Tag(it) }
+        }
+        when {
+            needsSetup -> {
+                ExplanationMessage(TwGlyph.Info, colors.info, "Add an AI key to explain crashes here.")
+                ExplanationText(
+                    "Put `TRACEWELL_AI_KEY` in local.properties. Debug builds only.",
+                    style = Tracewell.type.caption.copy(color = colors.contentSecondary),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ActionButton(copyLabel, TwGlyph.Copy, true, Modifier.weight(1f), onCopyPrompt)
+                    ActionButton("Copy setup code", null, false, Modifier.weight(1f)) {
+                        clipboard.setText(AnnotatedString(AI_SETUP))
+                    }
+                }
+            }
+            state == ExplainState.Idle -> {
+                TwText(
+                    "Sends the error, stack trace and last 50 log lines. Tokens, emails and passwords are masked first.",
+                    style = Tracewell.type.caption, color = colors.contentSecondary,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ActionButton("Explain with AI", TwGlyph.Sparkle, true, Modifier.weight(1f), onExplain)
+                    ActionButton(copyLabel, TwGlyph.Copy, false, Modifier.weight(1f), onCopyPrompt)
+                }
+            }
+            state == ExplainState.Thinking -> {
+                ExplanationThinking("Reading the stack trace…", onCancel)
+                ActionButton(copyLabel, TwGlyph.Copy, false, Modifier.fillMaxWidth(), onCopyPrompt)
+            }
+            state is ExplainState.Done -> {
+                CrashAnswer(state.answer, now - state.atMillis, onAskAgain) {
+                    clipboard.setText(AnnotatedString(state.answer.plainText()))
+                }
+                ActionButton(copyLabel, TwGlyph.Copy, false, Modifier.fillMaxWidth(), onCopyPrompt)
+            }
+            state is ExplainState.Failed -> {
+                ExplanationFailure(state, crash = true, onTryAgain = onAskAgain)
+                ActionButton(copyLabel, TwGlyph.Copy, false, Modifier.fillMaxWidth(), onCopyPrompt)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExplanationLink(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, glyph: TwGlyph? = null) {
+    val accent = Tracewell.colors.accent
+    Row(
+        modifier.heightIn(min = TracewellSpacing.minTouchTarget).widthIn(min = TracewellSpacing.minTouchTarget)
+            .pressable(role = Role.Button, onClickLabel = label, onClick = onClick),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        glyph?.let { TwIcon(it, accent, size = 16.dp) }
+        TwText(label, style = Tracewell.type.captionStrong, color = accent)
+    }
+}
+
+@Composable
+private fun ExplanationThinking(label: String, onCancel: () -> Unit, compact: Boolean = false) {
+    val colors = Tracewell.colors
+    if (!compact && !Tracewell.accessibility.reduceMotion) {
+        val phase by rememberInfiniteTransition(label = "Explanation placeholders").animateFloat(
+            initialValue = -0.5f, targetValue = 1.5f,
+            animationSpec = infiniteRepeatable(tween(durationMillis = 2_400, easing = LinearEasing)),
+            label = "Highlight",
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            listOf(1f, 0.9f, 0.6f).forEachIndexed { index, width ->
+                val highlight = (1f - abs(phase - index * 0.25f) * 2f).coerceAtLeast(0f)
+                Box(
+                    Modifier.fillMaxWidth(width).height(12.dp)
+                        .clip(RoundedCornerShape(TracewellSpacing.tileRadius)).background(colors.tile),
+                ) {
+                    Box(Modifier.matchParentSize().background(colors.tileStrong.copy(alpha = highlight)))
+                }
+            }
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TwText(label, Modifier.weight(1f), style = Tracewell.type.caption, color = colors.contentSecondary)
+        ExplanationLink("Cancel", onCancel)
+    }
+}
+
+@Composable
+private fun CrashAnswer(answer: AiResult.Answer, elapsedMillis: Long, onAskAgain: () -> Unit, onCopy: () -> Unit) {
+    val colors = Tracewell.colors
+    AnswerBlock("LIKELY CAUSE") { ExplanationText(answer.likelyCause) }
+    if (answer.whereToLook.isNotEmpty()) {
+        AnswerBlock("WHERE TO LOOK") {
+            Column(
+                Modifier.fillMaxWidth().background(colors.tile, RoundedCornerShape(TracewellSpacing.tileRadius))
+                    .padding(12.dp),
+            ) {
+                answer.whereToLook.forEach { TwText(it, style = Tracewell.type.mono) }
+            }
+        }
+    }
+    if (answer.suggestedFix.isNotBlank()) {
+        AnswerBlock("SUGGESTED FIX") { ExplanationText(answer.suggestedFix) }
+    }
+    Row(
+        Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TwText(
+            "Explained ${formatAgo(elapsedMillis)} · AI can be wrong, check before changing code",
+            Modifier.weight(1f), style = Tracewell.type.caption, color = colors.contentSecondary,
+        )
+        ExplanationLink("Copy", onCopy)
+        ExplanationLink("Ask again", onAskAgain)
+    }
+}
+
+@Composable
+private fun AnswerBlock(label: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TwText(label, style = Tracewell.type.sectionLabel, color = Tracewell.colors.contentSecondary)
+        content()
+    }
+}
+
+@Composable
+private fun ExplanationMessage(glyph: TwGlyph, tone: Color, message: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TwIcon(glyph, tone, size = 16.dp)
+        ExplanationText(message)
+    }
+}
+
+@Composable
+private fun ExplanationFailure(state: ExplainState.Failed, crash: Boolean, onTryAgain: () -> Unit) {
+    val colors = Tracewell.colors
+    val message = when (state.reason) {
+        AiFailure.NoNetwork -> if (crash) {
+            "No internet connection. The crash is saved; try again when you're online."
+        } else {
+            "No internet connection. Try again when you're online."
+        }
+        AiFailure.KeyRefused -> "The AI key was refused. Check `TRACEWELL_AI_KEY` in local.properties."
+        AiFailure.Busy -> "The AI service is busy. Try again in a minute."
+        AiFailure.Other -> "Couldn't explain this: ${state.detail ?: "Something went wrong."}"
+        AiFailure.NotConfigured -> "Put `TRACEWELL_AI_KEY` in local.properties. Debug builds only."
+    }
+    ExplanationMessage(TwGlyph.Warning, colors.warning, message)
+    ExplanationLink("Try again", onTryAgain)
+}
+
+@Composable
+private fun LogExplanation(state: ExplainState, onCancel: () -> Unit, onTryAgain: () -> Unit) {
+    val colors = Tracewell.colors
+    Column(
+        Modifier.fillMaxWidth().padding(top = 12.dp)
+            .background(colors.tile, RoundedCornerShape(TracewellSpacing.tileRadius)).padding(12.dp),
+    ) {
+        when (state) {
+            ExplainState.Idle -> Unit
+            ExplainState.Thinking -> ExplanationThinking("Reading the log line…", onCancel, compact = true)
+            is ExplainState.Done -> LogAnswer(state.answer)
+            is ExplainState.Failed -> ExplanationFailure(state, crash = false, onTryAgain = onTryAgain)
+        }
+    }
+}
+
+@Composable
+private fun LogAnswer(answer: AiResult.Answer) {
+    var expanded by rememberSaveable(answer.likelyCause, answer.suggestedFix) { mutableStateOf(false) }
+    var overflows by remember(answer) { mutableStateOf(false) }
+    val text = remember(answer) {
+        (listOf(answer.likelyCause) + answer.whereToLook + answer.suggestedFix)
+            .filter(String::isNotBlank).joinToString("\n")
+    }
+    ExplanationText(text, maxLines = if (expanded) Int.MAX_VALUE else 4) { if (!expanded) overflows = it }
+    if (expanded || overflows) {
+        ExplanationLink(if (expanded) "Show less" else "Show more", { expanded = !expanded })
+    }
+}
+
+private fun AiResult.Answer.plainText(): String = buildString {
+    appendLine("Likely cause: $likelyCause")
+    appendLine("Where to look:")
+    whereToLook.forEach { appendLine(it) }
+    append("Suggested fix: $suggestedFix")
+}
+
+private val inlineCode = Regex("`([^`\\n]+)`")
+
+@Composable
+private fun ExplanationText(
+    text: String,
+    style: TextStyle = Tracewell.type.body,
+    maxLines: Int = Int.MAX_VALUE,
+    onOverflow: (Boolean) -> Unit = {},
+) {
+    val matches = remember(text) { inlineCode.findAll(text).toList() }
+    if (matches.isEmpty()) {
+        TwText(AnnotatedString(text), style, emptyMap(), maxLines) { onOverflow(it.hasVisualOverflow) }
+        return
+    }
+
+    val colors = Tracewell.colors
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val codeStyle = style.copy(fontFamily = Tracewell.type.mono.fontFamily)
+    BoxWithConstraints {
+        val lineWidth = maxWidth
+        val content = remember(matches, codeStyle, colors.tile, lineWidth, density, measurer) {
+            matches.associate { match ->
+                val code = match.groupValues[1]
+                val measured = measurer.measure(code, style = codeStyle, softWrap = false).size
+                val width = with(density) { minOf(measured.width.toDp() + 6.dp, lineWidth).toSp() }
+                val height = with(density) { measured.height.toSp() }
+                match.range.first.toString() to InlineTextContent(
+                    Placeholder(width, height, PlaceholderVerticalAlign.TextCenter),
+                ) {
+                    Box(
+                        Modifier.matchCodeBackground(colors.tile).padding(horizontal = 3.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        TwText(code, style = codeStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+        val annotated = remember(text, matches) {
+            buildAnnotatedString {
+                var offset = 0
+                matches.forEach { match ->
+                    append(text.substring(offset, match.range.first))
+                    appendInlineContent(match.range.first.toString(), match.groupValues[1])
+                    offset = match.range.last + 1
+                }
+                append(text.substring(offset))
+            }
+        }
+        TwText(annotated, style, content, maxLines) { onOverflow(it.hasVisualOverflow) }
+    }
+}
+
+private fun Modifier.matchCodeBackground(color: Color): Modifier =
+    fillMaxWidth().background(color, RoundedCornerShape(TracewellSpacing.chipRadius))

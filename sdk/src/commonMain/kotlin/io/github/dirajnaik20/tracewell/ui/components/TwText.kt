@@ -1,10 +1,13 @@
 package io.github.dirajnaik20.tracewell.ui.components
 
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,4 +33,22 @@ fun TwText(
         style.merge(TextStyle(color = resolved, textDecoration = textDecoration))
     }
     BasicText(text, modifier, merged, overflow = overflow, maxLines = maxLines)
+}
+
+@Composable
+internal fun TwText(
+    text: AnnotatedString,
+    style: TextStyle,
+    inlineContent: Map<String, InlineTextContent>,
+    maxLines: Int,
+    onTextLayout: (TextLayoutResult) -> Unit,
+) {
+    BasicText(
+        text = text,
+        style = if (style.color == Color.Unspecified) style.copy(color = Tracewell.colors.content) else style,
+        onTextLayout = onTextLayout,
+        overflow = TextOverflow.Ellipsis,
+        maxLines = maxLines,
+        inlineContent = inlineContent,
+    )
 }

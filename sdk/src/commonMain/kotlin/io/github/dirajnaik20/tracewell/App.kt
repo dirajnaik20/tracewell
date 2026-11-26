@@ -42,21 +42,22 @@ import kotlinx.coroutines.launch
  * and get sample data.
  */
 @Composable
-fun App(host: TracewellHost = SampleHost()) {
+fun App(host: TracewellHost = SampleHost(), initialTab: TracewellTab = TracewellTab.Data) {
     val inspector = host.inspector
     TracewellTheme {
-        var tab by rememberSaveable { mutableStateOf(TracewellTab.Data) }
+        var tab by rememberSaveable { mutableStateOf(initialTab) }
         var openTable by rememberSaveable { mutableStateOf<String?>(null) }
         var openCall by rememberSaveable { mutableStateOf<Long?>(null) }
         val model = viewModel { InspectorViewModel(inspector) }
         val dataState by model.state.collectAsState()
         val changes by model.changes.collectAsState()
         val live by model.streaming.collectAsState()
-        val logModel = viewModel { LogViewModel(host.logs, host.crashes) }
+        val logModel = viewModel { LogViewModel(host.logs, host.crashes, explainer = host.ai) }
         val logLines by logModel.lines.collectAsState()
         val crash by logModel.crash.collectAsState()
         val captureError by logModel.captureError.collectAsState()
         val logQuery by logModel.query.collectAsState()
+        val explanations by logModel.explanations.collectAsState()
         val networkModel = viewModel { NetworkViewModel(host.network) }
         val networkQuery by networkModel.query.collectAsState()
         val liveCalls by host.network.calls.collectAsState(initial = host.network.snapshot)
@@ -102,6 +103,7 @@ fun App(host: TracewellHost = SampleHost()) {
                             live = live,
                             onOpen = { openCall = it },
                             onClear = networkModel::clear,
+                            notifications = host.notifications,
                         )
                     TracewellTab.Logs -> LogsScreen(
                         lines = logLines,
@@ -112,6 +114,12 @@ fun App(host: TracewellHost = SampleHost()) {
                         live = live,
                         onClear = logModel::clearLines,
                         onDismissCrash = logModel::dismissCrash,
+                        modelLabel = logModel.modelLabel,
+                        explanations = explanations,
+                        onExplainCrash = logModel::explainCrash,
+                        onExplainLine = logModel::explainLine,
+                        onCancelExplain = logModel::cancelExplain,
+                        onExplainAgain = logModel::explainAgain,
                     )
                 }
             }

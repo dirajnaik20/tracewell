@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application>
         <!-- Own task, so Tracewell shows as a separate card in Recents and never touches the host's back stack. -->
         <activity
@@ -9,6 +12,10 @@
             android:label="@string/tracewell_name"
             android:taskAffinity="${applicationId}.tracewell"
             android:theme="@style/Theme.Tracewell" />
+
+        <receiver
+            android:name="io.github.dirajnaik20.tracewell.android.TracewellNotificationReceiver"
+            android:exported="false" />
 
         <!--
             Starts Tracewell without any code in the host app. This is Tracewell's own provider, not AndroidX

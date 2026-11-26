@@ -3,17 +3,17 @@ package io.github.dirajnaik20.tracewell.android
 import android.content.Context
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import io.github.dirajnaik20.tracewell.Tracewell
-import io.github.dirajnaik20.tracewell.capture.AndroidCrashStore
 import io.github.dirajnaik20.tracewell.capture.LogcatSource
 import io.github.dirajnaik20.tracewell.engine.ChangeTracker
 import io.github.dirajnaik20.tracewell.engine.DatabaseInfo
 import io.github.dirajnaik20.tracewell.engine.DatabaseInspector
+import io.github.dirajnaik20.tracewell.engine.NotificationControl
 import io.github.dirajnaik20.tracewell.engine.RowPage
 import io.github.dirajnaik20.tracewell.engine.SqliteInspector
 import io.github.dirajnaik20.tracewell.engine.TracewellHost
 
 /** Wires the shared screens to this app's database, log and crash file. */
-internal fun createHost(context: Context): TracewellHost {
+internal fun createHost(context: Context, notifications: NotificationControl? = null): TracewellHost {
     val app = context.applicationContext
     val name = Tracewell.databaseName
         ?: DatabaseDiscovery.pick(app.databaseList().toList()) { app.getDatabasePath(it).length() }
@@ -22,7 +22,13 @@ internal fun createHost(context: Context): TracewellHost {
     } else {
         SqliteInspector(AndroidSQLiteDriver(), app.getDatabasePath(name).absolutePath, name)
     }
-    return TracewellHost(inspector, LogcatSource(), AndroidCrashStore(app))
+    return TracewellHost(
+        inspector,
+        LogcatSource(),
+        NetworkNotifier.crashStore(app),
+        ai = GroqExplainer(key = { Tracewell.aiKey }, model = { Tracewell.aiModel }),
+        notifications = notifications,
+    )
 }
 
 /** Picks the app's own database when the host did not name one. */
