@@ -29,7 +29,7 @@ interface NotificationControl {
     val needsPrompt: StateFlow<Boolean>
     fun request()
     fun dismissPrompt()
-    fun openSettings()
+    fun openSettings() = Unit
 }
 
 /** Everything Tracewell needs from the host app's platform. */

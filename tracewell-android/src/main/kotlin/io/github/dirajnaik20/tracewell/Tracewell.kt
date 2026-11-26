@@ -2,6 +2,7 @@ package io.github.dirajnaik20.tracewell
 
 import android.content.Context
 import android.content.Intent
+import io.github.dirajnaik20.tracewell.android.NetworkNotifier
 import io.github.dirajnaik20.tracewell.android.TracewellActivity
 import io.github.dirajnaik20.tracewell.android.pushLauncherShortcut
 import io.github.dirajnaik20.tracewell.capture.AndroidCrashStore
@@ -35,6 +36,7 @@ object Tracewell {
      */
     @JvmStatic
     @JvmOverloads
+    @Synchronized
     fun install(
         context: Context,
         databaseName: String? = null,
@@ -46,10 +48,14 @@ object Tracewell {
         if (aiKey != null) this.aiKey = aiKey
         if (aiModel != null) this.aiModel = aiModel
         if (showNotification != null) this.showNotification = showNotification
-        if (!installed.compareAndSet(false, true)) return
+        val firstInstall = installed.compareAndSet(false, true)
+        if (!firstInstall && showNotification == null) return
         val app = context.applicationContext
-        AndroidCrashStore(app).install()
-        pushLauncherShortcut(app)
+        if (firstInstall) {
+            AndroidCrashStore(app).install()
+            pushLauncherShortcut(app)
+        }
+        if (this.showNotification) NetworkNotifier.start(app) else NetworkNotifier.stop(app)
     }
 
     // Preserve calls compiled against the old Kotlin default-argument method.

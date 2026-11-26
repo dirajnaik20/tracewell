@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -16,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +31,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.dirajnaik20.tracewell.engine.NotificationControl
 import io.github.dirajnaik20.tracewell.engine.formatAgo
 import io.github.dirajnaik20.tracewell.engine.formatBytes
 import io.github.dirajnaik20.tracewell.engine.formatCount
@@ -69,16 +72,21 @@ fun NetworkScreen(
     onOpen: (Long) -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
+    notifications: NotificationControl? = null,
 ) {
     val now = rememberNowMillis()
     val shown = remember(calls, query) { calls.filter(query::accepts) }
     val stats = remember(calls) { NetworkStats.of(calls) }
+    val needsPrompt = notifications?.needsPrompt?.collectAsState()?.value == true
 
     LazyColumn(
         modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = TracewellSpacing.screenEdge, vertical = 12.dp),
     ) {
-        item { Block { SummaryCard(stats, interceptorActive, live) } }
+        if (notifications != null && needsPrompt) {
+            item(key = "notification-permission") { Block { NotificationPermissionCard(notifications) } }
+        }
+        item { Block { SummaryCard(stats, interceptorActive, live, notifications?.let { it::openSettings }) } }
         if (!interceptorActive) item { Block { SetupCard() } }
         item { Block { TwSearchField(query.text, "Filter by URL or body", { text -> onQueryChange { it.copy(text = text) } }) } }
         item {
@@ -156,7 +164,7 @@ private fun Block(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun SummaryCard(stats: NetworkStats, active: Boolean, live: Boolean) {
+private fun SummaryCard(stats: NetworkStats, active: Boolean, live: Boolean, openNotifications: (() -> Unit)?) {
     val colors = Tracewell.colors
     GroupedCard {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -167,8 +175,20 @@ private fun SummaryCard(stats: NetworkStats, active: Boolean, live: Boolean) {
                         live -> "Capturing"
                         else -> "Paused"
                     },
-                    style = Tracewell.type.bodyStrong, color = if (active && live) colors.accent else colors.contentSecondary,
+                    Modifier.weight(1f), style = Tracewell.type.bodyStrong,
+                    color = if (active && live) colors.accent else colors.contentSecondary,
                 )
+                if (openNotifications != null) {
+                    Box(
+                        Modifier.defaultMinSize(
+                            minWidth = TracewellSpacing.minTouchTarget,
+                            minHeight = TracewellSpacing.minTouchTarget,
+                        ).pressable(onClickLabel = "Open notification settings", onClick = openNotifications),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        TwText("Notifications", style = Tracewell.type.captionStrong, color = colors.accent)
+                    }
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StatTile("Total calls", formatCount(stats.total.toLong()), "reqs", Modifier.weight(1f))
@@ -228,6 +248,32 @@ private fun LatencyBars(durations: List<Pair<Long, Boolean>>) {
                 size = Size(barWidth, h),
                 cornerRadius = CornerRadius(2.dp.toPx()),
             )
+        }
+    }
+}
+
+@Composable
+private fun NotificationPermissionCard(control: NotificationControl) {
+    val colors = Tracewell.colors
+    GroupedCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TwIcon(TwGlyph.Network, colors.accent, size = 20.dp)
+                TwText(
+                    "See API calls without opening Tracewell",
+                    style = Tracewell.type.bodyStrong,
+                    color = colors.content,
+                )
+            }
+            TwText(
+                "Tracewell can keep a quiet notification with your latest calls and failures. Debug builds only.",
+                style = Tracewell.type.body,
+                color = colors.contentSecondary,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionButton("Turn on", null, true, Modifier.weight(1f), control::request)
+                ActionButton("Not now", null, false, Modifier.weight(1f), control::dismissPrompt)
+            }
         }
     }
 }

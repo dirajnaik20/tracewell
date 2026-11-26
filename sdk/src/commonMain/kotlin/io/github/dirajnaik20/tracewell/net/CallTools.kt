@@ -45,18 +45,36 @@ fun HttpCall.statusLabel(): String = when {
 /** Short, friendly sentence on why a call failed, with a suggestion, for the failures developers meet most. */
 data class Explanation(val headline: String, val detail: String)
 
+private enum class ConnectionFailure(val label: String) {
+    Timeout("timeout"),
+    Unreachable("no connection"),
+    Certificate("bad certificate"),
+    Cancelled("cancelled"),
+    Other("no response"),
+}
+
+private fun connectionFailure(error: String): ConnectionFailure = when {
+    error.contains("timeout", ignoreCase = true) -> ConnectionFailure.Timeout
+    "UnknownHost" in error || "ConnectException" in error || "NoRouteToHost" in error ||
+        "UnresolvedAddress" in error || error.equals("no connection", ignoreCase = true) -> ConnectionFailure.Unreachable
+    "SSL" in error || error.contains("certificate", ignoreCase = true) -> ConnectionFailure.Certificate
+    error.contains("cancel", ignoreCase = true) -> ConnectionFailure.Cancelled
+    else -> ConnectionFailure.Other
+}
+
+internal fun HttpCall.shortError(): String = connectionFailure(error.orEmpty()).label
+
 fun HttpCall.explanation(): Explanation? {
     val code = statusCode
     if (code == null) {
+        if (state == CallState.Pending) return null
         val e = error.orEmpty()
-        return when {
-            state == CallState.Pending -> null
-            "Timeout" in e || "timeout" in e -> Explanation("The server took too long to answer.", "The request timed out. Check the server, or the network speed.")
-            "UnknownHost" in e || "ConnectException" in e || "NoRouteToHost" in e || "UnresolvedAddress" in e ->
-                Explanation("The phone could not reach the server.", "There may be no network connection, or the address is wrong.")
-            "SSL" in e || "Certificate" in e -> Explanation("The secure connection could not be set up.", "Check the server's certificate and the phone's date and time.")
-            "Cancel" in e -> Explanation("The request was cancelled.", "The app stopped waiting for this call.")
-            else -> Explanation("The request failed before an answer came back.", e.ifBlank { "No more detail was given." })
+        return when (connectionFailure(e)) {
+            ConnectionFailure.Timeout -> Explanation("The server took too long to answer.", "The request timed out. Check the server, or the network speed.")
+            ConnectionFailure.Unreachable -> Explanation("The phone could not reach the server.", "There may be no network connection, or the address is wrong.")
+            ConnectionFailure.Certificate -> Explanation("The secure connection could not be set up.", "Check the server's certificate and the phone's date and time.")
+            ConnectionFailure.Cancelled -> Explanation("The request was cancelled.", "The app stopped waiting for this call.")
+            ConnectionFailure.Other -> Explanation("The request failed before an answer came back.", e.ifBlank { "No more detail was given." })
         }
     }
     return when (code) {
