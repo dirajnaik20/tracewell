@@ -1,10 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tracewell mark for the status bar: Android shows only its shape, in white. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <path
-        android:fillColor="#FFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M12,3C7,3 4,4.5 4,7V17C4,19.5 7,21 12,21S20,19.5 20,17V7C20,4.5 17,3 12,3ZM12,5C15.3,5 18,5.9 18,7S15.3,9 12,9 6,8.1 6,7 8.7,5 12,5ZM6,9.8C7.4,10.6 9.5,11 12,11S16.6,10.6 18,9.8V12C18,13.1 15.3,14 12,14S6,13.1 6,12ZM6,14.8C7.4,15.6 9.5,16 12,16S16.6,15.6 18,14.8V17C18,18.1 15.3,19 12,19S6,18.1 6,17Z" />
+    <group
+        android:scaleX="1"
+        android:scaleY="1"
+        android:translateX="0"
+        android:translateY="0.45">
+        <group android:name="layers">
+            <!-- Everything except a narrow band around the trace line, so the line reads as cutting through. -->
+            <clip-path android:pathData="M39.74,-52.01L-4.62,59.49L106.88,103.85L151.24,-7.65ZM36.02,-53.49L-8.34,58.01L-119.84,13.65L-75.48,-97.85Z" />
+            <path android:fillColor="#FFFFFF" android:pathData="M3.5,8.5L12,5.1L20.5,8.5L12,11.9ZM3.5,10.8L12,14.2L20.5,10.8L20.5,12.6L12,16L3.5,12.6ZM3.5,14.9L12,18.3L20.5,14.9L20.5,16.7L12,20.1L3.5,16.7Z" />
+        </group>
+        <path
+            android:pathData="M15.7,3L8.3,21.6"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="2" />
+    </group>
 </vector>
