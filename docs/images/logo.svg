@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108" role="img" aria-label="Tracewell">
+  <defs><clipPath id="gap"><path d="M39.74,-52.01L-4.62,59.49L106.88,103.85L151.24,-7.65ZM36.02,-53.49L-8.34,58.01L-119.84,13.65L-75.48,-97.85Z"/></clipPath></defs>
+  <rect width="108" height="108" rx="26" fill="#005E5F"/>
+  <g transform="translate(21.00 20.17) scale(2.75)">
+    <path d="M3.5,8.5L12,5.1L20.5,8.5L12,11.9ZM3.5,10.8L12,14.2L20.5,10.8L20.5,12.6L12,16L3.5,12.6ZM3.5,14.9L12,18.3L20.5,14.9L20.5,16.7L12,20.1L3.5,16.7Z" fill="#FFFFFF" clip-path="url(#gap)"/>
+    <path d="M15.7,3L8.3,21.6" stroke="#3CD3C6" stroke-width="2" stroke-linecap="round" fill="none"/>
+  </g>
+</svg>

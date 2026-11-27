@@ -1,13 +1,44 @@
-# Tracewell
+<p align="center">
+  <img src="docs/images/logo.svg" width="96" alt="Tracewell logo">
+</p>
 
-A debug-only inspector that lives inside your Android app. Open it from a launcher shortcut or a notification and
+<h1 align="center">Tracewell</h1>
+
+<p align="center">
+  <b>See inside your Android app while it runs: its database, API calls, logs and crashes, explained.</b>
+</p>
+
+<p align="center">
+  <a href="https://central.sonatype.com/artifact/io.github.dirajnaik20/tracewell-android"><img src="https://img.shields.io/maven-central/v/io.github.dirajnaik20/tracewell-android?label=Maven%20Central&color=005E5F" alt="Maven Central"></a>
+  <a href="https://github.com/dirajnaik20/tracewell/actions/workflows/ci.yml"><img src="https://github.com/dirajnaik20/tracewell/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="License: Apache 2.0"></a>
+  <img src="https://img.shields.io/badge/API-24%2B-3CD3C6" alt="Android API 24+">
+  <img src="https://img.shields.io/badge/Kotlin-2.0%2B-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin 2.0+">
+</p>
+
+<table align="center">
+  <tr>
+    <td><img src="docs/images/data.png" width="200" alt="Data tab"></td>
+    <td><img src="docs/images/network.png" width="200" alt="Network tab"></td>
+    <td><img src="docs/images/request.png" width="200" alt="Request detail"></td>
+    <td><img src="docs/images/crash-ai.png" width="200" alt="Crash with AI explanation"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Data</b>: live database tables</sub></td>
+    <td align="center"><sub><b>Network</b>: every API call</sub></td>
+    <td align="center"><sub><b>Failures</b> in plain words</sub></td>
+    <td align="center"><sub><b>Crashes</b>, explained by AI</sub></td>
+  </tr>
+</table>
+
+Tracewell is a debug-only inspector that lives inside your app. Open it from a launcher shortcut or a notification and
 see, while the app runs:
 
 - **Data:** the app's database tables, with rows that just changed highlighted
 - **Network:** every API call, with headers, bodies, timing and failures explained in plain words
 - **Logs:** the app's own log lines and crashes, with an optional AI explanation of what went wrong
 
-It goes in debug builds only. A no-op twin keeps release builds free of any Tracewell code.
+It goes in debug builds only. A no-op twin keeps release builds free of any Tracewell code, and the build checks it.
 
 ## Install
 
@@ -74,6 +105,8 @@ OpenRouter, Together and a local Ollama (`http://10.0.2.2:11434/v1` from the emu
 A plain `http://` address also needs the app to allow cleartext traffic in debug builds.
 
 ## Seeing API calls in a notification
+
+<p align="center"><img src="docs/images/notification.png" width="420" alt="Tracewell notification with recent calls, failures and a crash banner"></p>
 
 Tracewell can show a silent notification with the call count, failures, up to five recent calls
 and any saved crash. On Android 13 and newer, choose **Turn on** in the Network tab to grant
